@@ -246,7 +246,7 @@ function Profile() {
                             <button
                                 type="button"
                                 onClick={() => fileInputRef.current?.click()}
-                                className="text-white text-sm hover:text-[#FFD700] hover:font-medium hover:text-base"
+                                className="text-white text-sm hover:text-[#E4883E] hover:font-medium hover:text-base"
                             >
                                 <FiUpload />
                             </button>
@@ -274,7 +274,7 @@ function Profile() {
                         </div>
 
                         <div className="flex-1 space-y-1">
-                            <h2 className="text-xl font-semibold text-[#FFD700]">{capitalize(user.username)}</h2>
+                            <h2 className="text-xl font-semibold text-[#E4883E]">{capitalize(user.username)}</h2>
                             <p className="flex items-center gap-1 text-[#b9b9b9] text-sm"><LuMail /><span>{user.email}</span></p>
                             <span className="flex items-center gap-1 text-[#b9b9b9] text-sm">
                                 <PiCoinsFill className="text-[#f59f0a] text-lg" /> 
@@ -352,7 +352,7 @@ function Profile() {
                             {activeTab === 'profile' && user ? (
                                 <div className="space-y-4 ">
                                     <div className="flex-col items-center">
-                                        <h3 className="text-2xl gap-2 flex items-center font-semibold text-[#FFD700]"><GoPerson /><span>Profile Information</span></h3>
+                                        <h3 className="text-2xl gap-2 flex items-center font-semibold text-[#E4883E]"><GoPerson /><span>Profile Information</span></h3>
                                         <p className="text-base italic">Manage your personal details</p>
                                     </div>
 
@@ -407,7 +407,7 @@ function Profile() {
                                 activeTab === 'history' ? (
                                     <>
                                         <div className="flex-col items-center">
-                                                        <h3 className="text-2xl gap-2 flex items-center font-semibold text-[#FFD700]"><GoHistory /><span>Reading History</span>
+                                                        <h3 className="text-2xl gap-2 flex items-center font-semibold text-[#E4883E]"><GoHistory /><span>Reading History</span>
                                                         </h3>
                                                         {history.length === 0 && (
                                                                 <p className="text-sm italic text-[#b9b9b9]">
