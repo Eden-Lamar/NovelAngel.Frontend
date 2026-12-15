@@ -61,6 +61,7 @@ function EditBook() {
       country: "",
       tags: "Action",
       status: "ongoing",
+      isPublished: true,
 			buyMeACoffeeLink: "",
       bookImage: null,
     },
@@ -70,6 +71,7 @@ function EditBook() {
   const bookImage = watch("bookImage"); // Watch bookImage field for changes
   const currentStatus = watch("status"); // Watch status for toggle
   const currentCountry = watch("country"); // Watch country for flag display
+  const currentIsPublished = watch("isPublished");
 
 
   // Fetch book data
@@ -90,8 +92,8 @@ function EditBook() {
         setValue("country", book.country || "");
         setValue("tags", book.tags.join(","));
         setValue("status", book.status);
+        setValue("isPublished", book.isPublished);
 				setValue("buyMeACoffeeLink", book.buyMeACoffeeLink || "");
-      
         // show existing image
         setPreviewUrl(book.bookImage || null);
         
@@ -103,6 +105,7 @@ function EditBook() {
           country: book.country || "",
           tags: book.tags.join(","),
           status: book.status,
+          isPublished: book.isPublished ?? true,
 					buyMeACoffeeLink: book.buyMeACoffeeLink || "",
           bookImage: book.bookImage || null,
         });
@@ -181,6 +184,7 @@ function EditBook() {
 		};
 
     formData.append("status", data.status);
+    formData.append("isPublished", data.isPublished);
 		// Append link (even if empty, to allow deletion)
     if (data.buyMeACoffeeLink !== undefined) {
       formData.append("buyMeACoffeeLink", data.buyMeACoffeeLink);
@@ -216,6 +220,7 @@ function EditBook() {
       setValue("country", updated.country || "");
 			setValue("tags", updated.tags.join(","));
 			setValue("status", updated.status);
+      setValue("isPublished", updated.isPublished ?? true);
 			setValue("buyMeACoffeeLink", updated.buyMeACoffeeLink || "");
 
 			// Show the new image if updated  (or null if removed)
@@ -229,6 +234,7 @@ function EditBook() {
         country: updated.country || "",
         tags: updated.tags.join(","),
         status: updated.status,
+        isPublished: updated.isPublished ?? true,
         bookImage: updated.bookImage || null,
 				// Update setInitialBookData payload too
 				buyMeACoffeeLink: updated.buyMeACoffeeLink || "",
@@ -284,7 +290,7 @@ function EditBook() {
         </div>
       )}
 
-      <h2 className="text-2xl font-bold mb-4 text-[#FFD700]">Edit Book</h2>
+      <h2 className="text-2xl font-bold mb-4 text-[#E4883E]">Edit Book</h2>
       {fetchLoading ? (
       <div className="space-y-6">
           {/* Image and Fields Side by Side */}
@@ -360,6 +366,13 @@ function EditBook() {
                 {capitalize(currentStatus)}
               </div>
 
+              {/* Top-Right: Admin Only Visibility Badge */}
+                {currentIsPublished === false && (
+                  <div className="absolute top-2 right-2 flex items-center gap-1 bg-blue-600/95 text-white text-xs font-bold rounded-full px-2.5 py-1 shadow-md border border-blue-400/50">
+                    <span>Admin Only</span>
+                  </div>
+                )}
+
               {/* Country Flag */}
               {currentCountry && (
                 <div className="absolute bottom-3 left-4">
@@ -393,7 +406,7 @@ function EditBook() {
                 <button
                   type="button"
                   onClick={() => document.getElementById("bookImage").click()}
-                  className="text-white text-sm hover:text-[#FFD700]"
+                  className="text-white text-sm hover:text-[#E4883E]"
                   aria-label="Upload new book image"
                 >
                   <FiUpload />
@@ -412,7 +425,7 @@ function EditBook() {
             <input
               type="text"
               {...register("title")}
-              className="w-full p-2 rounded-xl text-white outline-none focus:outline-[#FFD700] bg-[#090a0b]"
+              className="w-full p-2 rounded-xl text-white outline-none focus:outline-[#E4883E] bg-[#090a0b]"
             />
             {errors.title && <p className="text-red-500">{errors.title.message}</p>}
           </div>
@@ -423,14 +436,14 @@ function EditBook() {
               <input
                 type="text"
                 {...register("author")}
-                className="w-full py-2 px-2 rounded-xl text-white outline-none focus:outline-[#FFD700] bg-[#090a0b]"
+                className="w-full py-2 px-2 rounded-xl text-white outline-none focus:outline-[#E4883E] bg-[#090a0b]"
               />
               {errors.author && <p className="text-red-500">{errors.author.message}</p>}
             </div>
             
             <div>
               <label htmlFor="category" className="block mb-1 font-semibold text-white text-sm">Category</label>
-              <select {...register("category")} className="w-full p-2 rounded-xl text-white outline-none focus:outline-[#FFD700] bg-[#090a0b]">
+              <select {...register("category")} className="w-full p-2 rounded-xl text-white outline-none focus:outline-[#E4883E] bg-[#090a0b]">
                 <option value="">Select category</option>
                 <option value="BL">BL</option>
                 <option value="GL">GL</option>
@@ -444,7 +457,7 @@ function EditBook() {
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label htmlFor="country" className="block mb-1 font-semibold text-white text-sm">Country</label>
-              <select {...register("country")} className="w-full p-2 rounded-xl text-white outline-none focus:outline-[#FFD700] bg-[#090a0b]">
+              <select {...register("country")} className="w-full p-2 rounded-xl text-white outline-none focus:outline-[#E4883E] bg-[#090a0b]">
                 <option value="">Select country</option>
                 <option value="Chinese">Chinese</option>
                 <option value="Japanese">Japanese</option>
@@ -473,15 +486,35 @@ function EditBook() {
             </div>
           </div>
 
-					<div className="col-span-2">
-            <label htmlFor="buyMeACoffeeLink" className="block mb-1 font-semibold text-white text-sm">Link To The Complete Ebook</label>
-            <input
-              type="url"
-              placeholder="https://buymeacoffee.com/..."
-              {...register("buyMeACoffeeLink")}
-              className="w-full p-2 rounded-xl text-white outline-none focus:outline-[#FFD700] bg-[#090a0b]"
-            />
-            {errors.buyMeACoffeeLink && <p className="text-red-500">{errors.buyMeACoffeeLink.message}</p>}
+					<div className="grid grid-cols-2 gap-2 items-center">
+            <div>
+                <label htmlFor="buyMeACoffeeLink" className="block mb-1 font-semibold text-white text-sm">Link To The Complete Ebook</label>
+                <input
+                  type="url"
+                  placeholder="https://buymeacoffee.com/..."
+                  {...register("buyMeACoffeeLink")}
+                  className="w-full p-2 rounded-xl text-white outline-none focus:outline-[#E4883E] bg-[#090a0b]"
+                />
+                {errors.buyMeACoffeeLink && <p className="text-red-500">{errors.buyMeACoffeeLink.message}</p>}
+            </div>
+
+            <div>
+              <label className="block mb-1 font-semibold text-white text-sm">Visibility</label>
+              <div className="flex items-center gap-3 p-2">
+                <span className={`text-base ${!currentIsPublished ? 'text-red-400 font-semibold' : 'text-gray-400'}`}>
+                  Admin Only
+                </span>
+                <input
+                  type="checkbox"
+                  {...register("isPublished")}
+                  className={`toggle ${currentIsPublished ? 'toggle-info' : 'toggle-error'}`}
+                />
+                <span className={`text-base ${currentIsPublished ? 'text-cyan-400 font-semibold' : 'text-gray-400'}`}>
+                  Public
+                </span>
+              </div>
+            </div>
+
           </div>
           
           <div>
@@ -493,7 +526,7 @@ function EditBook() {
                 <Select
                   mode="tags"
                   style={{ width: "100%" }}
-                  className="w-full p-2 rounded-xl text-white outline-none focus:outline-[#FFD700] bg-[#090a0b]"
+                  className="w-full p-2 rounded-xl text-white outline-none focus:outline-[#E4883E] bg-[#090a0b]"
                   placeholder="Select or type tags…"
                   onChange={(value) => {
                     const tagsString = value.join(",");
@@ -516,7 +549,7 @@ function EditBook() {
             <label htmlFor="description" className="block mb-1 font-semibold text-white text-sm">Description</label>
             <textarea
               {...register("description")}
-              className="w-full p-3 h-40 rounded-xl text-white outline-none focus:outline-[#FFD700] bg-[#090a0b]"
+              className="w-full p-3 h-40 rounded-xl text-white outline-none focus:outline-[#E4883E] bg-[#090a0b]"
             />
             {errors.description && <p className="text-red-500">{errors.description.message}</p>}
           </div>
