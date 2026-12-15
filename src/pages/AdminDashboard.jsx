@@ -3,7 +3,7 @@ import {BsPeopleFill } from "react-icons/bs"
 import { ImBooks } from "react-icons/im";
 import { GrInProgress } from "react-icons/gr";
 import { IoCheckmarkDoneCircle } from "react-icons/io5"
-import { FaUnlock } from "react-icons/fa";
+import { FaUnlock, FaTrophy } from "react-icons/fa";
 import api from "../api/axios";
 import { Link } from "react-router-dom";
 import { startCase, truncate } from 'lodash';
@@ -102,7 +102,7 @@ function AdminDashboard() {
     )}
 
     <div className='main-cards'>
-            <div className='card p-4 bg-blue-800'>
+            <div className='card p-4 bg-blue-800 glass'>
                 <div className='flex justify-between items-center text-2xl'>
                     <h3 className="text-lg font-semibold">BOOKS</h3>
                     <ImBooks className='card_icon'/>
@@ -116,7 +116,7 @@ function AdminDashboard() {
                 </div>
             </div>
 
-            <div className='card p-4 bg-yellow-600'>
+            <div className='card p-4 bg-yellow-600 glass'>
                 <div className='flex justify-between items-center text-xl'>
                     <h3 className="text-lg font-semibold">ONGOING</h3>
                     <GrInProgress className='card_icon'/>
@@ -130,7 +130,7 @@ function AdminDashboard() {
                 </div>
             </div>
 
-            <div className='card p-4 bg-green-700'>
+            <div className='card p-4 bg-green-700 glass'>
                 <div className='flex justify-between items-center text-2xl'>
                     <h3 className="text-lg font-semibold">COMPLETED</h3>
                     <IoCheckmarkDoneCircle className='card_icon'/>
@@ -147,7 +147,7 @@ function AdminDashboard() {
             {/* MODIFIED: Customers Card is now a clickable Link */}
             <Link 
                 to="/admin/customers" 
-                className='card p-4 bg-rose-800 hover:brightness-110 hover:scale-[1.02] transition-all cursor-pointer block'
+                className='card glass p-4 bg-rose-800 hover:brightness-110 hover:scale-[1.02] transition-all cursor-pointer block'
             >
                 <div className='flex justify-between items-center text-2xl'>
                     <h3 className="text-lg font-semibold">CUSTOMERS</h3>
@@ -165,7 +165,7 @@ function AdminDashboard() {
 					{/* MODIFIED: Auto-Unlocking Books Card is now a clickable Link */}
 				<Link 
 						to="/admin/books?autoUnlock=true" 
-						className='card p-4 bg-purple-700 hover:brightness-110 hover:scale-[1.02] transition-all cursor-pointer block'
+						className='card glass p-4 bg-purple-700 hover:brightness-110 hover:scale-[1.02] transition-all cursor-pointer block'
             >
                 <div className='flex justify-between items-center text-2xl'>
                     <h3 className="text-lg font-semibold">AUTO-UNLOCKING</h3>
@@ -179,6 +179,19 @@ function AdminDashboard() {
                     )}
                 </div>
             </Link>
+
+						<Link
+								to="/admin/rewards"
+								className='card glass p-4 bg-cyan-800 hover:brightness-110 hover:scale-[1.02] transition-all cursor-pointer block'
+						>
+								<div className='flex justify-between items-center text-2xl'>
+										<h3 className="text-lg font-semibold">REWARDS & KPI</h3>
+										<FaTrophy className='card_icon' />
+								</div>
+								<div className="mt-8">
+										<p className="text-sm font-medium text-cyan-200">Manage Economy & Config →</p>
+								</div>
+						</Link>
         </div>
 
         {/* Recent Books Section */}
