@@ -369,10 +369,17 @@ function BookDetails() {
                             <div className={`absolute top-2 left-2 text-white text-sm font-medium rounded-full px-2 py-1 ${ book.status === 'ongoing' ? 'bg-yellow-500' : 'bg-green-500'}`}>
                                 {capitalize(book.status)}
                             </div>
+
+														{/* Top-Right: Admin Only Visibility Badge */}
+														{book.isPublished === false && (
+															<div className="absolute top-2 right-2 flex items-center gap-1 bg-blue-600/95 text-white text-xs font-bold rounded-full px-2.5 py-1 shadow-md border border-blue-400/50">
+																<span>Admin Only</span>
+															</div>
+														)}
                                 
                                 {/* Views and Likes div */}
                             <div className="flex justify-between absolute bottom-0 left-0 p-4 w-full">
-                                <p className="text-[#FFD700] text-sm sm:text-base md:text-lg flex items-center">
+                                <p className="text-[#E4883E] text-sm sm:text-base md:text-lg flex items-center">
                                     <FaHeart className="mr-1" /> {book.likeCount || 0}
                                 </p>
                                 <p className="text-gray-400 text-sm sm:text-base md:text-lg flex items-center">
@@ -581,8 +588,8 @@ function BookDetails() {
                         <div className="shadow-xl w-full p-4">
                             <div className="p-4 bg-custom-striped">
                                     <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
-                                    <h2 className="text-2xl text-transparent bg-clip-text bg-gradient-to-r from-gold to-cyan-500 break-words max-w-[600px]">
-                                        {startCase(book.title)}
+                                    <h2 className="text-2xl text-transparent capitalize bg-clip-text bg-gradient-to-r from-gold to-cyan-500 break-words max-w-[600px]">
+                                        {book.title}
                                     </h2>
                                     <div className="flex gap-2 shrink-0">
 																			
@@ -704,8 +711,8 @@ function BookDetails() {
 
 																																			{/* Text */}
 																																			<div className="flex-1 min-w-0">
-																																						<div className="font-medium text-white break-words">
-																																								Chapter {chapter.chapterNo}: {startCase(chapter.title)}
+																																						<div className="font-medium text-white break-words capitalize">
+																																								Chapter {chapter.chapterNo}: {chapter.title}
 																																						</div>
 																																						
 																																						{/* MODIFIED: Dynamically show Specific Schedule vs Normal Release */}
@@ -796,7 +803,7 @@ function BookDetails() {
 
 						<dialog id="delete-book-modal" className="modal">
                 <div className="modal-box bg-base-100">
-                    <h3 className="font-bold text-lg text-[#FFD700]">Confirm Deletion</h3>
+                    <h3 className="font-bold text-lg text-[#E4883E]">Confirm Deletion</h3>
                     <p className="py-4 text-white">Are you sure you want to delete this book? This will also delete all associated chapters and Vocabs.</p>
                     <div className="modal-action">
                         <button
@@ -822,7 +829,7 @@ function BookDetails() {
 						{/* NEW: Auto-Unlock Settings Modal */}
             <dialog id="auto-unlock-modal" className="modal">
                 <div className="modal-box bg-gray-900 border border-gray-700">
-                    <h3 className="font-bold text-xl text-[#FFD700] mb-2">
+                    <h3 className="font-bold text-xl text-[#E4883E] mb-2">
                         Auto-Unlock Settings
                     </h3>
                     {book && (
@@ -857,7 +864,7 @@ function BookDetails() {
                                 <input 
                                     type="number" 
                                     min="1" 
-                                    className="input input-bordered bg-gray-800 text-white border-gray-700 focus:border-[#FFD700]" 
+                                    className="input input-bordered bg-gray-800 text-white border-gray-700 focus:border-[#E4883E]" 
                                     value={unlockSettings.count} 
                                     onChange={(e) => setUnlockSettings({...unlockSettings, count: e.target.value})} 
                                 />
@@ -870,7 +877,7 @@ function BookDetails() {
                                 </label>
                                 <input 
                                     type="time" 
-                                    className="input input-bordered bg-gray-800 text-white border-gray-700 focus:border-[#FFD700] [&::-webkit-calendar-picker-indicator]:filter-[invert(1)]" 
+                                    className="input input-bordered bg-gray-800 text-white border-gray-700 focus:border-[#E4883E] [&::-webkit-calendar-picker-indicator]:filter-[invert(1)]" 
                                     value={unlockSettings.time} 
                                     onChange={(e) => setUnlockSettings({...unlockSettings, time: e.target.value})} 
                                 />
@@ -880,7 +887,7 @@ function BookDetails() {
 
                     <div className="modal-action mt-8">
                         <button 
-                            className="btn bg-[#FFD700] text-black hover:bg-yellow-500 border-none w-32" 
+                            className="btn bg-[#E4883E] text-black hover:bg-yellow-500 border-none w-32" 
                             onClick={handleSaveUnlockSettings}
                             disabled={isSavingUnlock}
                         >
@@ -921,7 +928,7 @@ function BookDetails() {
                         {/* Right: Text Preview */}
                         {/* <div className="w-full md:w-1/2 flex flex-col justify-between">
                             <div>
-                                <h4 className="text-[#FFD700] font-semibold mb-2">Generated Caption:</h4>
+                                <h4 className="text-[#E4883E] font-semibold mb-2">Generated Caption:</h4>
                                 <div className="bg-gray-800 p-4 rounded-xl border border-gray-700 text-gray-300 text-sm whitespace-pre-wrap h-64 overflow-y-auto">
                                     {pinterestPreview.text}
                                 </div>
