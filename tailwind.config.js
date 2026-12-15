@@ -16,7 +16,7 @@ export default {
         'admin-login-img': "url('/assets/download.jfif')"
       },
       colors: {
-        gold: '#FFD700', // Define your gold color here
+        gold: '#E4883E', // Define your gold color here
       },
       fontFamily: {
         vibes: ['"Great Vibes"', 'cursive'],
