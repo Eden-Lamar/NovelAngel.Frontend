@@ -1,8 +1,9 @@
 import { NavLink } from "react-router-dom";
-import {BsPerson} from "react-icons/bs"
+import { FaTrophy } from "react-icons/fa";
+import {BsPerson, BsPeople} from "react-icons/bs"
 import { MdOutlineSpaceDashboard, MdCancel, MdOutlineCreateNewFolder, MdLogout } from "react-icons/md";
 import { PiBooksDuotone, PiCoins } from "react-icons/pi";
-import logo from "/assets/logo.png";
+// import logo from "/assets/logo.png";
 import { useAuth } from "../../context/AuthContext";
 
 
@@ -22,10 +23,9 @@ function Sidebar({openSidebarToggle, OpenSidebar}) {
 
   return (
 	<aside id="sidebar" className={openSidebarToggle ? "sidebar-responsive" : ""}>
-		<div className="sidebar-title flex justify-between md:justify-center p-3">
+		<div className="sidebar-title flex justify-between md:justify-center">
 			<div className="flex items-center">
-				<img src={logo} alt="Site Logo" className="h-10 w-auto" />
-				<h1 className="ml-3 text-2xl pr-1 font-bold font-vibes text-transparent bg-clip-text bg-gradient-to-r from-gold to-cyan-500">Novel Angel</h1>
+				<img src="https://novel-angel.s3.sa-east-1.amazonaws.com/novelangelNewLogoCompressedNB.png" alt="Site Logo" className="h-30 w-40" />
 			</div>
 			<span onClick={OpenSidebar} className="text-2xl py-1 cursor-pointer text-[#9e9ea4]"><MdCancel /></span>
 		</div>
@@ -62,6 +62,18 @@ function Sidebar({openSidebarToggle, OpenSidebar}) {
 					<BsMenuButtonWideFill className="icon"/> Report
 				</NavLink>
 			</li> */}
+
+			<li className="sidebar-list-item">
+				<NavLink to="/admin/rewards" className={linkClasses}>
+					<FaTrophy className="text-xl" /> Rewards & KPIs
+				</NavLink>
+			</li>
+			
+			<li className="sidebar-list-item">
+				<NavLink to="/admin/customers" className={linkClasses}>
+					<BsPeople className="text-2xl" /> Customers
+				</NavLink>
+			</li>
 
 			<li className="hidden sidebar-list-item">
 				<NavLink to="/admin/buy-coins" className={linkClasses}>
