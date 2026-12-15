@@ -1,14 +1,17 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import { FaRegCopy } from "react-icons/fa6";
 import { IoCheckmarkDoneCircle } from "react-icons/io5";
+import { GiTwoCoins } from "react-icons/gi";
+import { MdVerified } from "react-icons/md";
 
 function Customers() {
     const { auth } = useAuth();
     const [customers, setCustomers] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+		const [successMsg, setSuccessMsg] = useState(null);
     const [pagination, setPagination] = useState({
         total: 0,
         currentPage: 1,
@@ -18,31 +21,40 @@ function Customers() {
 		// State to track which item was just copied
     const [copiedId, setCopiedId] = useState(null);
 
+		// Manual Coin Adjustment Modal State
+    const [selectedUser, setSelectedUser] = useState(null);
+    const [adjustForm, setAdjustForm] = useState({
+        walletType: "bonus",
+        amount: 20,
+        reason: ""
+    });
+    const [adjusting, setAdjusting] = useState(false);
+
     const limit = 15;
 
-    useEffect(() => {
-        const fetchCustomers = async () => {
-            setLoading(true);
-            try {
-                const response = await api.get(`/user/customers?page=${pagination.currentPage}&limit=${limit}`, {
-                    headers: { Authorization: `Bearer ${auth?.token}` }
-                });
-                setCustomers(response.data.data);
-                setPagination({
-                    total: response.data.pagination.total,
-                    currentPage: response.data.pagination.currentPage,
-                    totalPages: response.data.pagination.totalPages
-                });
-                setError(null);
-            } catch (err) {
-                setError(err.response?.data?.error || "Failed to load customers.");
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        fetchCustomers();
+		const fetchCustomers = useCallback(async () => {
+        setLoading(true);
+        try {
+            const response = await api.get(`/user/customers?page=${pagination.currentPage}&limit=${limit}`, {
+                headers: { Authorization: `Bearer ${auth?.token}` }
+            });
+            setCustomers(response.data.data);
+            setPagination({
+                total: response.data.pagination.total,
+                currentPage: response.data.pagination.currentPage,
+                totalPages: response.data.pagination.totalPages
+            });
+            setError(null);
+        } catch (err) {
+            setError(err.response?.data?.error || "Failed to load customers.");
+        } finally {
+            setLoading(false);
+        }
     }, [pagination.currentPage, auth?.token]);
+
+    useEffect(() => {
+        fetchCustomers();
+    }, [fetchCustomers]);
 
     const handlePageChange = (page) => {
         if (page >= 1 && page <= pagination.totalPages) {
@@ -61,10 +73,45 @@ function Customers() {
         }, 2000);
     };
 
+		const openAdjustModal = (customer) => {
+        setSelectedUser(customer);
+        setAdjustForm({ walletType: "bonus", amount: 20, reason: "" });
+        document.getElementById("adjust-coins-modal").showModal();
+    };
+
+    // POST /api/v1/rewards/adjust-balance
+    const handleAdjustCoins = async (e) => {
+        e.preventDefault();
+        if (!selectedUser) return;
+        setAdjusting(true);
+        setError(null);
+        try {
+            const res = await api.post(
+                "/rewards/adjust-balance",
+                {
+                    userId: selectedUser._id,
+                    walletType: adjustForm.walletType,
+                    amount: Number(adjustForm.amount),
+                    reason: adjustForm.reason
+                },
+                { headers: { Authorization: `Bearer ${auth?.token}` } }
+            );
+            setSuccessMsg(res.data.message || `Credited coins to ${selectedUser.username}.`);
+            document.getElementById("adjust-coins-modal").close();
+            await fetchCustomers();
+            setTimeout(() => setSuccessMsg(null), 5000);
+        } catch (err) {
+            document.getElementById("adjust-coins-modal").close();
+            setError(err.response?.data?.message || "Failed to credit user coins.");
+        } finally {
+            setAdjusting(false);
+        }
+    };
+
     return (
         <main className="main-container p-4">
             <div className="main-title mb-6">
-                <h3 className="text-xl font-bold text-[#FFD700]">All Customers</h3>
+                <h3 className="text-xl font-bold text-[#E4883E]">All Customers</h3>
                 <p className="text-gray-400 text-sm mt-1">Total registered users: {pagination.total}</p>
             </div>
 
@@ -77,6 +124,24 @@ function Customers() {
                 </div>
             )}
 
+                    
+						{successMsg && (
+                <div role="alert" className="alert alert-success mb-6">
+									<svg
+										xmlns="http://www.w3.org/2000/svg"
+										className="h-6 w-6 shrink-0 stroke-current"
+										fill="none"
+										viewBox="0 0 24 24">
+										<path
+											strokeLinecap="round"
+											strokeLinejoin="round"
+											strokeWidth="2"
+											d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+									</svg>
+									<span>{successMsg}</span>
+								</div>
+            )}
+
             <div className="bg-base-100 rounded-xl shadow-xl overflow-hidden border border-gray-700">
                 <div className="overflow-x-auto">
                     <table className="table w-full">
@@ -85,9 +150,11 @@ function Customers() {
                                 <th className="rounded-tl-xl pl-6">Profile</th>
                                 <th>Username</th>
                                 <th>Email</th>
-                                <th>Coins</th>
+                                <th>Purchased Coins</th>
+                                <th>Bonus Coins</th>
                                 <th>Unlocked Chapters</th>
-                                <th className="rounded-tr-xl">Date Joined </th>
+                                <th>Date Joined</th>
+                                <th className="rounded-tr-xl text-right pr-6">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="text-white bg-custom-striped">
@@ -98,41 +165,36 @@ function Customers() {
                                         <td><div className="skeleton h-4 w-24"></div></td>
                                         <td><div className="skeleton h-4 w-40"></div></td>
                                         <td><div className="skeleton h-4 w-12"></div></td>
+                                        <td><div className="skeleton h-4 w-12"></div></td>
                                         <td><div className="skeleton h-4 w-16"></div></td>
                                         <td><div className="skeleton h-4 w-24"></div></td>
+                                        <td><div className="skeleton h-8 w-20 ml-auto"></div></td>
                                     </tr>
                                 ))
                             ) : customers.length === 0 ? (
                                 <tr>
-                                    <td colSpan="6" className="text-center py-8 text-gray-400">
+                                    <td colSpan="8" className="text-center py-8 text-gray-400">
                                         No customers found.
                                     </td>
                                 </tr>
                             ) : (
-															customers.map((customer) => {
-																	// NEW: Fallback logic using DiceBear
-																	// Other great options: 
-																	// 1. Initials: `https://api.dicebear.com/9.x/initials/svg?seed=${customer.username}`
-																	// 2. Robohash: `https://robohash.org/${customer.username}?size=100x100`
-																	// 3. Adventurer: `https://api.dicebear.com/9.x/adventurer/svg?seed=${customer.username}`
-																	const fallbackAvatar = `https://api.dicebear.com/9.x/bottts/svg?seed=${customer.username}&backgroundColor=1f2937`;
+                                customers.map((customer) => {
+                                    const fallbackAvatar = `https://api.dicebear.com/9.x/bottts/svg?seed=${customer.username}&backgroundColor=1f2937`;
 
                                     return (
                                         <tr key={customer._id} className="hover:bg-gray-800/40 border-b border-gray-700/50 transition-colors">
                                             <td className="pl-6">
-                                                <img 
-                                                    // If they have an uploaded avatar, use it. Otherwise, use the generated one!
-                                                    src={customer.avatar || fallbackAvatar} 
-                                                    alt={customer.username} 
+                                                <img
+                                                    src={customer.avatar || fallbackAvatar}
+                                                    alt={customer.username}
                                                     className="w-10 h-10 rounded-xl object-cover border border-gray-600 bg-gray-800"
                                                 />
                                             </td>
 
-																						{/* MODIFIED: Username column with copy icon */}
                                             <td className="font-medium">
                                                 <div className="flex items-center gap-2">
                                                     <span>{customer.username}</span>
-                                                    <button 
+                                                    <button
                                                         onClick={() => handleCopy(customer.username, `${customer._id}-username`)}
                                                         className="text-gray-400 hover:text-white transition-colors"
                                                         aria-label="Copy username"
@@ -143,17 +205,18 @@ function Customers() {
                                                             <FaRegCopy />
                                                         )}
                                                     </button>
-                                                    {copiedId === `${customer._id}-username` && (
-                                                        <span className="text-xs text-green-500 font-normal animate__animated animate__fadeIn">Copied!</span>
-                                                    )}
                                                 </div>
                                             </td>
-                                            
-                                            {/* MODIFIED: Email column with copy icon */}
-                                            <td className="text-gray-300 capitalize">
-                                                <div className="flex items-center gap-2">
+
+                                            <td className="text-gray-300">
+                                                <div className="flex items-center gap-1">
                                                     <span>{customer.email}</span>
-                                                    <button 
+                                                    {customer.isEmailVerified && (
+                                                        <span className="" title="Email Verified">
+																													<MdVerified className="text-blue-500 text-lg" />
+																												</span>
+                                                    )}
+                                                    <button
                                                         onClick={() => handleCopy(customer.email, `${customer._id}-email`)}
                                                         className="text-gray-400 hover:text-white transition-colors"
                                                         aria-label="Copy email"
@@ -164,13 +227,11 @@ function Customers() {
                                                             <FaRegCopy />
                                                         )}
                                                     </button>
-                                                    {copiedId === `${customer._id}-email` && (
-                                                        <span className="text-xs text-green-500 font-normal animate__animated animate__fadeIn">Copied!</span>
-                                                    )}
                                                 </div>
                                             </td>
 
-                                            <td className="text-[#FFD700] font-semibold">{customer.coinBalance || 0}</td>
+                                            <td className="text-[#E4883E] font-semibold">{customer.coinBalance || 0}</td>
+                                            <td className="text-cyan-400 font-semibold">{customer.bonusCoinBalance || 0}</td>
                                             <td>{customer.unlockedChapters?.length || 0}</td>
                                             <td className="text-gray-400 text-sm">
                                                 {new Date(customer.createdAt).toLocaleDateString('en-US', {
@@ -179,9 +240,17 @@ function Customers() {
                                                     day: 'numeric'
                                                 })}
                                             </td>
+                                            <td className="text-right pr-6">
+                                                <button
+                                                    onClick={() => openAdjustModal(customer)}
+                                                    className="btn glass btn-circle"
+                                                >
+                                                    <GiTwoCoins className="text-xl text-[#E4883E]" />
+                                                </button>
+                                            </td>
                                         </tr>
                                     );
-																})
+                                })
                             )}
                         </tbody>
                     </table>
@@ -218,6 +287,78 @@ function Customers() {
                     </div>
                 </div>
             )}
+
+            {/* Manual Coin Credit Modal */}
+            <dialog id="adjust-coins-modal" className="modal">
+                <form onSubmit={handleAdjustCoins} className="modal-box bg-gray-900 border border-gray-700 space-y-4">
+                    <h3 className="font-bold text-xl">
+                        Credit Coins
+                    </h3>
+                    <h5 className="font-medium text-base text-gray-300">
+                        Username: {selectedUser?.username}
+                    </h5>
+                    <p className="text-xs text-gray-400">
+                        Current: <strong className="text-[#E4883E]">{selectedUser?.coinBalance || 0} Purchased</strong> •{" "}
+                        <strong className="text-cyan-400">{selectedUser?.bonusCoinBalance || 0} Bonus</strong>
+                    </p>
+
+                    <div className="form-control">
+                        <label className="label text-xs text-gray-300">Wallet Type</label>
+                        <select
+                            className="select select-bordered bg-gray-800 text-white"
+                            value={adjustForm.walletType}
+                            onChange={(e) => setAdjustForm({ ...adjustForm, walletType: e.target.value })}
+                        >
+                            <option value="bonus">Bonus Coins (Expires End of Next Month)</option>
+                            <option value="purchased">Purchased Coins</option>
+                        </select>
+                    </div>
+
+                    <div className="form-control">
+                        <label className="label text-xs text-gray-300">
+                            Coins to Credit
+                        </label>
+                        <input
+                            type="number"
+                            min="1"
+                            required
+                            className="input input-bordered bg-gray-800 text-white"
+                            value={adjustForm.amount}
+                            onChange={(e) => setAdjustForm({ ...adjustForm, amount: e.target.value })}
+                        />
+                    </div>
+
+                    <div className="form-control">
+                        <label className="label text-xs text-gray-300">Audit Reason (Required)</label>
+                        <input
+                            type="text"
+                            required
+                            placeholder="e.g., Support compensation / Contest bonus"
+                            className="input input-bordered bg-gray-800 text-white"
+                            value={adjustForm.reason}
+                            onChange={(e) => setAdjustForm({ ...adjustForm, reason: e.target.value })}
+                        />
+                    </div>
+
+                    <div className="modal-action">
+                        <button
+                            type="submit"
+                            disabled={adjusting || Number(adjustForm.amount) <= 0}
+                            className="btn bg-[#E4883E] text-black hover:bg-yellow-500 border-none"
+                        >
+                            {adjusting ? <span className="loading loading-spinner loading-sm"></span> : "Credit Coins"}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => document.getElementById("adjust-coins-modal").close()}
+                            className="btn btn-outline"
+                            disabled={adjusting}
+                        >
+                            Cancel
+                        </button>
+                    </div>
+                </form>
+            </dialog>
         </main>
     );
 }
