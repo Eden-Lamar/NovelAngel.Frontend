@@ -286,6 +286,13 @@ function AddChapter() {
                 <h2 className="card-title text-white text-base font-medium group-hover:text-transparent bg-clip-text bg-gradient-to-r from-gold to-cyan-500">{truncate(startCase(book.title))}</h2>
                 <p className="text-white">Chapter {chapterCount + 1}</p>
               </div>
+
+              {/* Top-Right: Admin Only Visibility Badge */}
+              {book.isPublished === false && (
+                <div className="absolute top-2 right-2 flex items-center gap-1 bg-blue-600/95 text-white text-xs font-bold rounded-full px-2.5 py-1 shadow-md border border-blue-400/50">
+                  <span>Admin Only</span>
+                </div>
+              )}
             </div>
 
               
