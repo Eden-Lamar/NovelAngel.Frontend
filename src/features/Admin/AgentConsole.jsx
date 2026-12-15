@@ -179,6 +179,12 @@ function AgentConsole() {
     //     );
     //   });
     // }
+
+    // 2. Convert Markdown *italics* to HTML <em> tags for Quill
+    processedContent = processedContent.replace(
+      /(?<!\*)\*([^*\n<]+?)\*(?!\*)/g,
+      "<em>$1</em>"
+    );
     
     // 3. IInject Red Highlights for Leaked Asian Characters (Chinese + Japanese)
     // Matches one or more Asian Characters (Chinese + Japanese) characters
