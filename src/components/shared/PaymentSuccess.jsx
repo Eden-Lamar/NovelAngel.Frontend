@@ -89,7 +89,7 @@ function PaymentSuccess() {
                     {/* <div className="text-center my-2">
                         <p className="text-gray-400 text-sm">
                             Redirecting to dashboard in{' '}
-                            <span className="text-[#ffd700] font-bold text-base">{countdown}</span> seconds...
+                            <span className="text-[#E4883E] font-bold text-base">{countdown}</span> seconds...
                         </p>
                     </div> */}
 
