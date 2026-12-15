@@ -142,7 +142,7 @@ function Books() {
         <main className="main-container p-4">
             <div className="main-title text-xl font-bold mb-4">
                 {/* MODIFIED: Dynamically change title and add a "Clear Filter" button */}
-                <h3 className="text-xl font-bold text-[#FFD700] py-2">
+                <h3 className="text-xl font-bold text-[#E4883E] py-2">
                     {isAutoUnlockFilter ? "Auto-Unlocking Books" : "All Books"}
                 </h3>
                 
@@ -275,7 +275,7 @@ function Books() {
                                     {truncate(capitalize(book.description), {length:110})}
                                 </div>
                                     <div className="flex justify-between">
-                                        <p className="text-[#FFD700] text-sm flex items-center">
+                                        <p className="text-[#E4883E] text-sm flex items-center">
                                                 <FaHeart className="mr-1" /> {book.likeCount || 0}
                                         </p>
 
@@ -296,7 +296,7 @@ function Books() {
 
 						<dialog id="delete-book-modal" className="modal">
                 <div className="modal-box bg-base-100">
-                    <h3 className="font-bold text-lg text-[#FFD700]">Confirm Deletion</h3>
+                    <h3 className="font-bold text-lg text-[#E4883E]">Confirm Deletion</h3>
                     <p className="py-4 text-white">Are you sure you want to delete this book? This will also delete all associated chapters.</p>
                     <div className="modal-action">
                         <button
@@ -351,7 +351,7 @@ function Books() {
 						{/* NEW: Auto-Unlock Settings Modal */}
             <dialog id="auto-unlock-modal" className="modal">
                 <div className="modal-box bg-gray-900 border border-gray-700">
-                    <h3 className="font-bold text-xl text-[#FFD700] mb-2">
+                    <h3 className="font-bold text-xl text-[#E4883E] mb-2">
                         Auto-Unlock Settings
                     </h3>
                     {selectedUnlockBook && (
@@ -386,7 +386,7 @@ function Books() {
                                 <input 
                                     type="number" 
                                     min="1" 
-                                    className="input input-bordered bg-gray-800 text-white border-gray-700 focus:border-[#FFD700]" 
+                                    className="input input-bordered bg-gray-800 text-white border-gray-700 focus:border-[#E4883E]" 
                                     value={unlockSettings.count} 
                                     onChange={(e) => setUnlockSettings({...unlockSettings, count: e.target.value})} 
                                 />
@@ -399,7 +399,7 @@ function Books() {
                                 </label>
                                 <input 
                                     type="time" 
-                                    className="input input-bordered bg-gray-800 text-white border-gray-700 focus:border-[#FFD700] [&::-webkit-calendar-picker-indicator]:filter-[invert(1)]" 
+                                    className="input input-bordered bg-gray-800 text-white border-gray-700 focus:border-[#E4883E] [&::-webkit-calendar-picker-indicator]:filter-[invert(1)]" 
                                     value={unlockSettings.time} 
                                     onChange={(e) => setUnlockSettings({...unlockSettings, time: e.target.value})} 
                                 />
@@ -409,7 +409,7 @@ function Books() {
 
                     <div className="modal-action mt-8">
                         <button 
-                            className="btn bg-[#FFD700] text-black hover:bg-yellow-500 border-none w-32" 
+                            className="btn bg-[#E4883E] text-black hover:bg-yellow-500 border-none w-32" 
                             onClick={handleSaveUnlockSettings}
                             disabled={isSavingUnlock}
                         >
