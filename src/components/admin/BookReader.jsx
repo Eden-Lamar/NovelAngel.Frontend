@@ -245,7 +245,7 @@ function BookReader() {
                     <div className="fixed right-0 top-0 h-full w-96 bg-[#1a1b23] border-l border-cyan-500 shadow-lg shadow-cyan-500/20 z-50 transform transition-transform duration-300 ease-in-out">
                         {/* Header */}
                         <div className="flex items-center justify-between p-4 border-b border-gray-700">
-                            <h3 className="text-xl font-semibold text-[#FFD700]">Reading Settings</h3>
+                            <h3 className="text-xl font-semibold text-[#E4883E]">Reading Settings</h3>
                             <button
                                 onClick={() => setIsSettingsOpen(false)}
                                 className="btn btn-ghost btn-sm text-gray-400 hover:text-white"
@@ -260,7 +260,7 @@ function BookReader() {
                                 onClick={() => setActiveTab('text')}
                                 className={`flex-1 py-3 px-4 text-sm font-medium transition-colors ${
                                     activeTab === 'text' 
-                                        ? 'text-[#FFD700] border-b-2 border-[#FFD700] bg-gray-800' 
+                                        ? 'text-[#E4883E] border-b-2 border-[#E4883E] bg-gray-800' 
                                         : 'text-gray-400 hover:text-white'
                                 }`}
                             >
@@ -270,7 +270,7 @@ function BookReader() {
                                 onClick={() => setActiveTab('appearance')}
                                 className={`flex-1 py-3 px-4 text-sm font-medium transition-colors ${
                                     activeTab === 'appearance' 
-                                        ? 'text-[#FFD700] border-b-2 border-[#FFD700] bg-gray-800' 
+                                        ? 'text-[#E4883E] border-b-2 border-[#E4883E] bg-gray-800' 
                                         : 'text-gray-400 hover:text-white'
                                 }`}
                             >
@@ -286,7 +286,7 @@ function BookReader() {
                                     <div>
                                         <div className="flex justify-between items-center mb-2">
                                             <label className="text-sm font-medium text-gray-300">Text Size</label>
-                                            <span className="text-sm text-[#FFD700]">{readingSettings.fontSize}px</span>
+                                            <span className="text-sm text-[#E4883E]">{readingSettings.fontSize}px</span>
                                         </div>
                                         <div className="flex items-center gap-3">
                                             <span className="text-xs text-gray-500">A</span>
@@ -320,7 +320,7 @@ function BookReader() {
                                     <div>
                                         <div className="flex justify-between items-center mb-2">
                                             <label className="text-sm font-medium text-gray-300">Line Spacing</label>
-                                            <span className="text-sm text-[#FFD700]">{readingSettings.lineSpacing}</span>
+                                            <span className="text-sm text-[#E4883E]">{readingSettings.lineSpacing}</span>
                                         </div>
                                         <input
                                             type="range"
@@ -371,7 +371,7 @@ function BookReader() {
                                     <div>
                                         <div className="flex justify-between items-center mb-2">
                                             <label className="text-sm font-medium text-gray-300">Letter Spacing</label>
-                                            <span className="text-sm text-[#FFD700]">{readingSettings.letterSpacing}px</span>
+                                            <span className="text-sm text-[#E4883E]">{readingSettings.letterSpacing}px</span>
                                         </div>
                                         <input
                                             type="range"
@@ -388,7 +388,7 @@ function BookReader() {
                                     <div>
                                         <div className="flex justify-between items-center mb-2">
                                             <label className="text-sm font-medium text-gray-300">Word Spacing</label>
-                                            <span className="text-sm text-[#FFD700]">{readingSettings.wordSpacing}px</span>
+                                            <span className="text-sm text-[#E4883E]">{readingSettings.wordSpacing}px</span>
                                         </div>
                                         <input
                                             type="range"
@@ -423,9 +423,9 @@ function BookReader() {
                 ) : chapterData ? (
                     <div className="flex justify-between items-center border border-gray-800 p-4 rounded-xl">
 											<Link to={`/admin/books/${bookId}`} className="flex items-center group">
-												<RiArrowLeftSLine className="text-[#FFD700] text-2xl mt-1 group-hover:mr-2 transition-all duration-200" />
-                        <h2 className="text-xl font-semibold text-transparent bg-clip-text bg-gradient-to-r from-gold to-cyan-500">
-                            {startCase(chapterData.bookTitle)}
+												<RiArrowLeftSLine className="text-[#E4883E] text-2xl mt-1 group-hover:mr-2 transition-all duration-200" />
+                        <h2 className="text-xl font-semibold text-transparent capitalize bg-clip-text bg-gradient-to-r from-gold to-cyan-500">
+                            {chapterData.bookTitle}
                         </h2>
 											</Link>
 
@@ -433,7 +433,7 @@ function BookReader() {
 												{!chapterData.chapter.isLocked ? (
 													<button
 															onClick={() => setIsSettingsOpen(true)}
-															className="btn btn-ghost btn-sm text-[#FFD700] hover:text-white hover:bg-gray-700 transition-colors"
+															className="btn btn-ghost btn-sm text-[#E4883E] hover:text-white hover:bg-gray-700 transition-colors"
 															title="Reading Settings"
 													>
 															<RiSettings3Line className="text-xl" />
@@ -464,12 +464,12 @@ function BookReader() {
                                         <FaBookOpen className="text-blue-500 text-sm" />
                                     )}
                                 </div>
-                                <h3 className="text-2xl sm:text-5xl lg:text-3xl tracking-tight font-extrabold text-[#FFD700] flex gap-1">
+                                <h3 className="text-2xl sm:text-5xl lg:text-3xl tracking-tight font-extrabold text-[#E4883E] flex gap-1">
 																	{/* Chapter number: never wrap */}
                                     <span  className="whitespace-nowrap">{chapterData.chapter.chapterNo}.</span> 
 
 																		{/* Title: wraps normally but stays aligned on its own axis */}
-																		<span className="break-words text-[#f59f0a]">{startCase(chapterData.chapter.title)}</span>
+																		<span className="break-words capitalize text-[#f59f0a]">{chapterData.chapter.title}</span>
                                 </h3>
                             </div>
                             <p className="text-sm text-[#b9b9b9] flex items-center gap-1">
@@ -494,7 +494,7 @@ function BookReader() {
                                         disabled={unlockLoading}
                                     >
                                         Unlock this chapter -
-                                        <GiTwoCoins className="text-[#FFD700] text-xl" />
+                                        <GiTwoCoins className="text-[#E4883E] text-xl" />
                                         {chapterData?.chapter?.coinCost}
                                     </button>
                                 </div>
@@ -576,9 +576,9 @@ function BookReader() {
 						{/* Purchase Confirmation Modal */}
 						<dialog id="purchase-chapter-modal" className="modal">
                 <form method="dialog" className="modal-box max-w-lg w-full-base-300">
-                    <h3 className="font-bold text-xl text-[#FFD700]">Confirm Purchase</h3>
+                    <h3 className="font-bold text-xl text-[#E4883E]">Confirm Purchase</h3>
                     <p className="py-2 text-gray-400 text-sm">
-											Are you sure you want to purchase this chapter for <GiTwoCoins className="inline-block text-[#FFD700]" /> {chapterData?.chapter?.coinCost}  ?
+											Are you sure you want to purchase this chapter for <GiTwoCoins className="inline-block text-[#E4883E]" /> {chapterData?.chapter?.coinCost}  ?
 										</p>
                 
                     <div className="modal-action gap-4">
