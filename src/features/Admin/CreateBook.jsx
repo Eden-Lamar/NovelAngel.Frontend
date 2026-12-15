@@ -59,6 +59,7 @@ function CreateBook() {
       country: "",
 			buyMeACoffeeLink: "",
       tags: "Action",
+      isPublished: true,
       bookImage: null,
     },
   });
@@ -83,6 +84,7 @@ function CreateBook() {
     formData.append("country", data.country)
     formData.append("tags", data.tags); // Already a comma-separated string
     formData.append("status", "ongoing");
+    formData.append("isPublished", data.isPublished);
 		// Append the link if it exists
     if (data.buyMeACoffeeLink) {
       formData.append("buyMeACoffeeLink", data.buyMeACoffeeLink);
@@ -101,7 +103,7 @@ function CreateBook() {
         }
       );
       console.log("Book created successfully:", response.data);
-      setSuccess("Book created successfully!");
+      setSuccess("Book created 👍🏼 Redirecting to add chapter...");
       setError(null); // Clear any previous errors
       reset(); // Reset form fields
 
@@ -275,6 +277,19 @@ function CreateBook() {
             <p className="label text-white text-sm">Max size 3MB</p>
 
           {errors.bookImage && <p className="text-red-500">{errors.bookImage.message}</p>}
+        </div>
+
+        <div className="col-span-2">
+          <label className="flex items-center gap-3 cursor-pointer w-fit">
+            <input
+              type="checkbox"
+              {...register("isPublished")}
+              className="toggle toggle-info"
+            />
+            <span className="font-semibold">
+              Visible to Readers
+            </span>
+          </label>
         </div>
 
         <div className="flex justify-center col-span-2">
