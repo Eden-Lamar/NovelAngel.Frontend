@@ -110,7 +110,7 @@ function BuyCoins() {
         if (plan.baseCoins >= 10000) return <GiCutDiamond className="text-5xl text-purple-700" />;
         if (plan.baseCoins >= 5000) return <FaCrown className="text-5xl text-yellow-500" />;
         if (plan.baseCoins >= 1000) return <PiShootingStarDuotone className="text-5xl text-cyan-500" />;
-        return <PiCoinsFill className="text-5xl text-[#ffd700]" />;
+        return <PiCoinsFill className="text-5xl text-[#E4883E]" />;
     };
 
     return (
@@ -166,7 +166,7 @@ function BuyCoins() {
                             key={plan.baseCoins}
                             className={`relative card border ${
                                 plan.popular
-                                    ? "border-[#FFD700]"
+                                    ? "border-[#E4883E]"
                                     : "border-blue-500"
                             } p-6 bg-[#0f1419] hover:scale-105 transition-transform duration-300`}
                         >
