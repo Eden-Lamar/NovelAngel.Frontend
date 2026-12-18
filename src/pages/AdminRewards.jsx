@@ -96,6 +96,8 @@ function AdminRewards() {
   const [savingConfig, setSavingConfig] = useState(false);
   const [error, setError] = useState(null);
   const [successMsg, setSuccessMsg] = useState(null);
+  const [selectedReaderBreakdown, setSelectedReaderBreakdown] = useState(null);
+  const [breakdownLoading, setBreakdownLoading] = useState(false);
 
   const openInfoModal = (metricId = null) => {
     setHighlightedMetricId(metricId);
@@ -206,6 +208,24 @@ function AdminRewards() {
       ...config,
       readingMilestones: config.readingMilestones.filter((_, i) => i !== idx),
     });
+  };
+
+  const openReaderBreakdown = async (userId) => {
+    setBreakdownLoading(true);
+    setSelectedReaderBreakdown(null);
+    document.getElementById("reader-breakdown-modal")?.showModal();
+    try {
+      const res = await api.get(
+        `/rewards/users/${userId}/breakdown?month=${selectedMonth}`,
+        { headers: { Authorization: `Bearer ${auth?.token}` } }
+      );
+      setSelectedReaderBreakdown(res.data.data);
+    } catch (err) {
+      setError(err.response?.data?.message || "Failed to load reader breakdown.");
+      document.getElementById("reader-breakdown-modal")?.close();
+    } finally {
+      setBreakdownLoading(false);
+    }
   };
 
   const issued = metrics?.bonusEconomy?.bonusCoinsIssued ?? 0;
@@ -515,17 +535,36 @@ function AdminRewards() {
                       </td>
                     </tr>
                   ) : (
-                    leaderboard.rankings.map((r) => (
-                      <tr key={r.userId} className="border-b border-gray-700/50">
-                        <td className="font-bold text-[#E4883E]">#{r.rank}</td>
-                        <td className="font-medium">{r.username}</td>
-                        <td className="text-cyan-400 font-semibold">{r.points.toLocaleString()}</td>
-                        <td>{r.uniquePremiumChaptersRead}</td>
-                        <td className="text-green-400 font-semibold">
-                          {r.prizeCoins > 0 ? `${r.prizeCoins.toLocaleString()} Bonus Coins` : "—"}
-                        </td>
-                      </tr>
-                    ))
+                    leaderboard.rankings.map((r) => {
+                      const fallbackAvatar = `https://api.dicebear.com/9.x/bottts/svg?seed=${r.username}&backgroundColor=1f2937`;
+                      return (
+                        <tr
+                          key={r.userId}
+                          onClick={() => openReaderBreakdown(r.userId)}
+                          className="border-b border-gray-700/50 hover:bg-cyan-500/10 cursor-pointer transition-colors"
+                          title="Click to view points & bonus coin breakdown"
+                        >
+                          <td className="font-bold text-[##E4883E]">#{r.rank}</td>
+                          <td>
+                            <div className="flex items-center gap-3">
+                              <img
+                                src={r.avatar || fallbackAvatar}
+                                alt={r.username}
+                                className="w-8 h-8 rounded-full object-cover border border-gray-600 bg-gray-800 flex-shrink-0"
+                              />
+                              <span className="font-medium hover:text-cyan-400 transition-colors">
+                                {r.username}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="text-cyan-400 font-semibold">{r.points.toLocaleString()}</td>
+                          <td>{r.uniquePremiumChaptersRead}</td>
+                          <td className="text-green-400 font-semibold">
+                            {r.prizeCoins > 0 ? `${r.prizeCoins.toLocaleString()} Bonus Coins` : "—"}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -784,6 +823,179 @@ function AdminRewards() {
           <button>close</button>
         </form>
       </dialog>
+
+      {/* Reader Points & Bonus Coins Breakdown Modal */}
+      <dialog id="reader-breakdown-modal" className="modal">
+        <div className="modal-box max-w-2xl bg-gray-900 border border-gray-700">
+          <div className="flex items-center justify-between pb-3 border-b border-gray-800">
+            <h3 className="font-bold text-lg text-[#FFD700]">
+              Reader Breakdown ({selectedMonth})
+            </h3>
+            <form method="dialog">
+              <button className="btn btn-sm btn-circle btn-ghost text-gray-400">✕</button>
+            </form>
+          </div>
+
+          {breakdownLoading ? (
+            <div className="py-12 flex justify-center">
+              <span className="loading loading-spinner loading-lg text-cyan-400"></span>
+            </div>
+          ) : selectedReaderBreakdown ? (
+            <div className="py-4 space-y-5 max-h-[70vh] overflow-y-auto pr-1">
+              {/* User Header */}
+              <div className="flex items-center gap-4 p-3 rounded-xl bg-gray-800/70 border border-gray-700">
+                <img
+                  src={
+                    selectedReaderBreakdown.user.avatar ||
+                    `https://api.dicebear.com/9.x/bottts/svg?seed=${selectedReaderBreakdown.user.username}&backgroundColor=1f2937`
+                  }
+                  alt={selectedReaderBreakdown.user.username}
+                  className="w-12 h-12 rounded-full object-cover border border-gray-600"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold text-white truncate">
+                    {selectedReaderBreakdown.user.username}
+                  </p>
+                  <p className="text-xs text-gray-400 truncate">
+                    {selectedReaderBreakdown.user.email}
+                  </p>
+                </div>
+                <div className="text-right text-xs">
+                  <p className="text-cyan-400 font-semibold">
+                    {selectedReaderBreakdown.user.bonusCoins} Bonus
+                  </p>
+                  <p className="text-[#FFD700] font-semibold">
+                    {selectedReaderBreakdown.user.purchasedCoins} Purchased
+                  </p>
+                </div>
+              </div>
+
+              {/* Points Summary */}
+              <div className="grid grid-cols-3 gap-3 text-center">
+                <div className="p-3 rounded-xl bg-gray-800 border border-gray-700">
+                  <p className="text-xs text-gray-400">Total Points</p>
+                  <p className="text-xl font-bold text-cyan-400 mt-1">
+                    {selectedReaderBreakdown.leaderboard.points}
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-gray-800 border border-gray-700">
+                  <p className="text-xs text-gray-400">Chapters Read</p>
+                  <p className="text-xl font-bold text-white mt-1">
+                    {selectedReaderBreakdown.leaderboard.uniquePremiumChaptersRead}
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-gray-800 border border-gray-700">
+                  <p className="text-xs text-gray-400">Bonus Earned</p>
+                  <p className="text-xl font-bold text-green-400 mt-1">
+                    +{selectedReaderBreakdown.bonusCoins.totalEarnedInMonth}
+                  </p>
+                </div>
+              </div>
+
+              {/* Leaderboard Points Breakdown */}
+              <div>
+                <h4 className="text-sm font-semibold text-gray-300 mb-2">
+                  Leaderboard Points Breakdown
+                </h4>
+                {(selectedReaderBreakdown.leaderboard.pointsByActivity || []).length === 0 ? (
+                  <p className="text-xs text-gray-500">
+                    No leaderboard points earned in {selectedMonth}.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {selectedReaderBreakdown.leaderboard.pointsByActivity.map((item) => (
+                      <div
+                        key={item.activity}
+                        className="flex items-center justify-between p-2.5 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-sm"
+                      >
+                        <div>
+                          <span className="font-medium text-white">{item.label}</span>
+                          {item.count !== null && (
+                            <span className="text-xs text-gray-400 ml-2">
+                              ({item.count} × {item.pointsPerEvent} pts)
+                            </span>
+                          )}
+                        </div>
+                        <span className="font-bold text-cyan-400">
+                          +{item.totalPoints} pts
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Bonus Coins by Source */}
+              <div>
+                <h4 className="text-sm font-semibold text-gray-300 mb-2">
+                  Bonus Coins Earned by Source
+                </h4>
+                {selectedReaderBreakdown.bonusCoins.bySource.length === 0 ? (
+                  <p className="text-xs text-gray-500">No bonus coins earned in {selectedMonth}.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {selectedReaderBreakdown.bonusCoins.bySource.map((s) => (
+                      <div
+                        key={s.source}
+                        className="flex items-center justify-between p-2.5 rounded-lg bg-gray-800/60 border border-gray-700/60 text-sm"
+                      >
+                        <div>
+                          <span className="font-medium text-white">
+                            {s.source.replaceAll("_", " ")}
+                          </span>
+                          <span className="text-xs text-gray-400 ml-2">
+                            ({s.count} {s.count === 1 ? "time" : "times"})
+                          </span>
+                        </div>
+                        <span className="font-bold text-green-400">+{s.totalCoins} coins</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Recent Bonus Credit Log */}
+              {selectedReaderBreakdown.bonusCoins.recentEntries.length > 0 && (
+                <div>
+                  <h4 className="text-sm font-semibold text-gray-300 mb-2">
+                    Recent Credit Log
+                  </h4>
+                  <div className="divide-y divide-gray-800 border border-gray-800 rounded-lg overflow-hidden">
+                    {selectedReaderBreakdown.bonusCoins.recentEntries.map((entry) => (
+                      <div
+                        key={entry._id}
+                        className="p-2.5 flex items-center justify-between gap-3 bg-gray-800/30 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-gray-200 truncate">
+                            {entry.description || entry.source}
+                          </p>
+                          <p className="text-gray-500 mt-0.5">
+                            {new Date(entry.createdAt).toLocaleString()}
+                          </p>
+                        </div>
+                        <span className="font-bold text-green-400 whitespace-nowrap">
+                          +{entry.amount}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          <div className="modal-action mt-2">
+            <form method="dialog">
+              <button className="btn btn-sm btn-outline">Close</button>
+            </form>
+          </div>
+        </div>
+        <form method="dialog" className="modal-backdrop">
+          <button>close</button>
+        </form>
+      </dialog>
+
     </main>
   );
 }
