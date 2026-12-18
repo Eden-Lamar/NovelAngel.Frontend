@@ -4,7 +4,8 @@ import { useAuth } from "../context/AuthContext";
 import { FaRegCopy } from "react-icons/fa6";
 import { IoCheckmarkDoneCircle } from "react-icons/io5";
 import { GiTwoCoins } from "react-icons/gi";
-import { MdVerified } from "react-icons/md";
+import { MdVerified, MdEmail } from "react-icons/md";
+import { Link } from "react-router-dom";
 
 function Customers() {
     const { auth } = useAuth();
@@ -240,14 +241,24 @@ function Customers() {
                                                     day: 'numeric'
                                                 })}
                                             </td>
-                                            <td className="text-right pr-6">
-                                                <button
-                                                    onClick={() => openAdjustModal(customer)}
-                                                    className="btn glass btn-circle"
-                                                >
-                                                    <GiTwoCoins className="text-xl text-[#E4883E]" />
-                                                </button>
-                                            </td>
+                                            <td className="text-right pr-4 whitespace-nowrap">
+																							<div className="flex items-center justify-end gap-1.5">
+																								<Link
+																									to={`/admin/send-email?to=${encodeURIComponent(customer.email)}`}
+																									className="btn glass btn-circle btn-sm"
+																									title={`Email ${customer.username}`}
+																								>
+																									<MdEmail className="text-base text-cyan-400" />
+																								</Link>
+																								<button
+																									onClick={() => openAdjustModal(customer)}
+																									className="btn glass btn-circle btn-sm"
+																									title={`Credit coins to ${customer.username}`}
+																								>
+																									<GiTwoCoins className="text-base text-[#E4883E]" />
+																								</button>
+																							</div>
+																						</td>
                                         </tr>
                                     );
                                 })
