@@ -16,6 +16,7 @@ import BuyCoins from "../components/shared/BuyCoins";
 import MobileRestricted from "../components/shared/MobileRestricted"  
 import Customers from "../pages/Customers";
 import AdminRewards from "../pages/AdminRewards";
+import SendEmail from "../pages/SendEmail";
 
 
 import "../components/admin/admin.css"
@@ -70,6 +71,7 @@ const AdminLayout = () => {
 				<Route path="buy-coins" element={<BuyCoins />} />
 				<Route path="customers" element={<Customers />} />
 				<Route path="rewards" element={<AdminRewards />} />
+				<Route path="send-email" element={<SendEmail />} />
 				</Routes>
 			</div>
 		</div>
