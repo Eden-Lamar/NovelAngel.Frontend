@@ -1,7 +1,7 @@
 import { NavLink } from "react-router-dom";
 import { FaTrophy } from "react-icons/fa";
 import {BsPerson, BsPeople} from "react-icons/bs"
-import { MdOutlineSpaceDashboard, MdCancel, MdOutlineCreateNewFolder, MdLogout } from "react-icons/md";
+import { MdOutlineSpaceDashboard, MdCancel, MdOutlineCreateNewFolder, MdLogout, MdEmail, } from "react-icons/md";
 import { PiBooksDuotone, PiCoins } from "react-icons/pi";
 // import logo from "/assets/logo.png";
 import { useAuth } from "../../context/AuthContext";
@@ -72,6 +72,12 @@ function Sidebar({openSidebarToggle, OpenSidebar}) {
 			<li className="sidebar-list-item">
 				<NavLink to="/admin/customers" className={linkClasses}>
 					<BsPeople className="text-2xl" /> Customers
+				</NavLink>
+			</li>
+
+			<li className="sidebar-list-item">
+				<NavLink to="/admin/send-email" className={linkClasses}>
+					<MdEmail className="text-2xl" /> Send Email
 				</NavLink>
 			</li>
 
