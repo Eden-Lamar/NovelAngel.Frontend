@@ -925,6 +925,64 @@ function AdminRewards() {
                 )}
               </div>
 
+              {/* Books & Chapters Read */}
+              <div>
+                <h4 className="text-sm font-semibold text-gray-300 mb-2">
+                  Books & Chapters Read
+                </h4>
+                {(selectedReaderBreakdown.readingDetails || []).length === 0 ? (
+                  <p className="text-xs text-gray-500">
+                    No qualified premium chapters recorded.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {selectedReaderBreakdown.readingDetails.map((book) => (
+                      <div
+                        key={book.bookId}
+                        className="p-3 rounded-xl bg-gray-800/60 border border-gray-700/80 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            {book.bookImage && (
+                              <img
+                                src={book.bookImage}
+                                alt={book.title}
+                                className="w-8 h-11 rounded object-cover flex-shrink-0"
+                              />
+                            )}
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-white truncate">
+                                {book.title}
+                              </p>
+                              <p className="text-[11px] text-gray-400">
+                                {book.chaptersCount}{' '}
+                                {book.chaptersCount === 1 ? 'chapter' : 'chapters'} recorded
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {book.chapters.map((ch) => (
+                            <span
+                              key={ch._id}
+                              title={`${ch.title} (${ch.isLocked ? `Locked • ${ch.coinCost} coins` : 'Free'})`}
+                              className={`px-2 py-0.5 rounded text-[11px] font-medium border ${
+                                ch.isLocked
+                                  ? 'bg-cyan-500/10 text-cyan-300 border-cyan-500/40'
+                                  : 'bg-rose-500/10 text-rose-300 border-rose-500/40'
+                              }`}
+                            >
+                              Ch. {ch.chapterNo}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {/* Bonus Coins by Source */}
               <div>
                 <h4 className="text-sm font-semibold text-gray-300 mb-2">
