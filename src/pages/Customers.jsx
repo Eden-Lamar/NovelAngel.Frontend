@@ -31,6 +31,10 @@ function Customers() {
     });
     const [adjusting, setAdjusting] = useState(false);
 
+		// Customer Analytics Modal State
+    const [analytics, setAnalytics] = useState(null);
+    const [analyticsLoading, setAnalyticsLoading] = useState(false);
+
     const limit = 15;
 
 		const fetchCustomers = useCallback(async () => {
@@ -64,20 +68,34 @@ function Customers() {
     };
 
 		// NEW: Function to copy text and trigger the temporary UI feedback
-    const handleCopy = (text, id) => {
-        navigator.clipboard.writeText(text);
-        setCopiedId(id);
-        
-        // Reset the copied state after 2 seconds
-        setTimeout(() => {
-            setCopiedId(null);
-        }, 2000);
+    const handleCopy = (e, text, id) => {
+        e.stopPropagation();
+				navigator.clipboard.writeText(text);
+				setCopiedId(id);
+				setTimeout(() => setCopiedId(null), 2000);
     };
 
 		const openAdjustModal = (customer) => {
         setSelectedUser(customer);
         setAdjustForm({ walletType: "bonus", amount: 20, reason: "" });
         document.getElementById("adjust-coins-modal").showModal();
+    };
+
+		const openAnalyticsModal = async (customerId) => {
+        setAnalyticsLoading(true);
+        setAnalytics(null);
+        document.getElementById("customer-analytics-modal").showModal();
+        try {
+            const res = await api.get(`/user/customers/${customerId}/analytics`, {
+                headers: { Authorization: `Bearer ${auth?.token}` }
+            });
+            setAnalytics(res.data.data);
+        } catch (err) {
+            document.getElementById("customer-analytics-modal").close();
+            setError(err.response?.data?.message || "Failed to load customer analytics.");
+        } finally {
+            setAnalyticsLoading(false);
+        }
     };
 
     // POST /api/v1/rewards/adjust-balance
@@ -183,7 +201,11 @@ function Customers() {
                                     const fallbackAvatar = `https://api.dicebear.com/9.x/bottts/svg?seed=${customer.username}&backgroundColor=1f2937`;
 
                                     return (
-                                        <tr key={customer._id} className="hover:bg-gray-800/40 border-b border-gray-700/50 transition-colors">
+                                        <tr key={customer._id}
+																					onClick={() => openAnalyticsModal(customer._id)}
+																					className="hover:bg-gray-800/40 border-b border-gray-700/50 transition-colors cursor-pointer"
+																					title="Click to view customer analytics"
+																				>
                                             <td className="pl-6">
                                                 <img
                                                     src={customer.avatar || fallbackAvatar}
@@ -195,8 +217,10 @@ function Customers() {
                                             <td className="font-medium">
                                                 <div className="flex items-center gap-2">
                                                     <span>{customer.username}</span>
+																										{/* Username copy button */}
                                                     <button
-                                                        onClick={() => handleCopy(customer.username, `${customer._id}-username`)}
+																										type="button"
+                                                        onClick={(e) => handleCopy(e, customer.username, `${customer._id}-username`)}
                                                         className="text-gray-400 hover:text-white transition-colors"
                                                         aria-label="Copy username"
                                                     >
@@ -217,8 +241,10 @@ function Customers() {
 																													<MdVerified className="text-blue-500 text-lg" />
 																												</span>
                                                     )}
+																										{/* Email copy button */}
                                                     <button
-                                                        onClick={() => handleCopy(customer.email, `${customer._id}-email`)}
+																												type="button"
+                                                        onClick={(e) => handleCopy(e, customer.email, `${customer._id}-email`)}
                                                         className="text-gray-400 hover:text-white transition-colors"
                                                         aria-label="Copy email"
                                                     >
@@ -298,6 +324,228 @@ function Customers() {
                     </div>
                 </div>
             )}
+
+						{/* Customer Analytics Modal */}
+            <dialog id="customer-analytics-modal" className="modal">
+                <div className="modal-box max-w-3xl bg-gray-900 border border-gray-700">
+                    <div className="flex items-center justify-between pb-3 border-b border-gray-800">
+                        <h3 className="font-bold text-lg text-[#E4883E]">Customer Analytics</h3>
+                        <form method="dialog">
+                            <button className="btn btn-sm btn-circle btn-ghost text-gray-400">✕</button>
+                        </form>
+                    </div>
+
+                    {analyticsLoading ? (
+                        <div className="py-14 flex justify-center">
+                            <span className="loading loading-spinner loading-lg text-cyan-400"></span>
+                        </div>
+                    ) : analytics ? (
+                        <div className="py-4 space-y-5 max-h-[72vh] overflow-y-auto pr-1">
+                            {/* Profile Header */}
+                            <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-xl bg-gray-800/70 border border-gray-700">
+                                <img
+                                    src={
+                                        analytics.user.avatar ||
+                                        `https://api.dicebear.com/9.x/bottts/svg?seed=${analytics.user.username}&backgroundColor=1f2937`
+                                    }
+                                    alt={analytics.user.username}
+                                    className="w-14 h-14 rounded-xl object-cover border border-gray-600 bg-gray-800 flex-shrink-0"
+                                />
+                                <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5">
+                                        <p className="font-bold text-lg text-white truncate">
+                                            {analytics.user.username}
+                                        </p>
+                                        {analytics.user.isEmailVerified && (
+                                            <MdVerified className="text-blue-500 text-lg" title="Verified" />
+                                        )}
+                                    </div>
+                                    <p className="text-xs text-gray-400 truncate">{analytics.user.email}</p>
+                                    <p className="text-[11px] text-gray-500 mt-0.5">
+                                        Joined {new Date(analytics.user.createdAt).toLocaleDateString()} • Ref Code:{" "}
+                                        <span className="font-mono text-gray-300">{analytics.user.referralCode || "—"}</span>
+                                    </p>
+                                </div>
+                                <div className="flex gap-2">
+                                    <Link
+                                        to={`/admin/send-email?to=${encodeURIComponent(analytics.user.email)}`}
+                                        className="btn btn-sm btn-outline btn-info"
+                                    >
+                                        <MdEmail /> Email
+                                    </Link>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            document.getElementById("customer-analytics-modal").close();
+                                            openAdjustModal(null, analytics.user);
+                                        }}
+                                        className="btn btn-sm bg-[#E4883E] text-black hover:bg-yellow-500 border-none"
+                                    >
+                                        <GiTwoCoins /> Credit
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* KPI Grid */}
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                <div className="p-3 rounded-xl bg-gray-800 border border-gray-700">
+                                    <p className="text-[11px] text-gray-400 uppercase">Lifetime Spend</p>
+                                    <p className="text-xl font-bold text-green-400 mt-1">
+                                        ${(analytics.monetization.totalSpentUSD || 0).toLocaleString()}
+                                    </p>
+                                    <p className="text-[11px] text-gray-500">
+                                        {analytics.monetization.purchaseCount} purchases
+                                    </p>
+                                </div>
+
+                                <div className="p-3 rounded-xl bg-gray-800 border border-gray-700">
+                                    <p className="text-[11px] text-gray-400 uppercase">Current Wallets</p>
+                                    <p className="text-sm font-bold text-[#E4883E] mt-1">
+                                        {analytics.user.coinBalance} Purchased
+                                    </p>
+                                    <p className="text-sm font-bold text-cyan-400">
+                                        {analytics.user.bonusCoinBalance} Bonus
+                                    </p>
+                                </div>
+
+                                <div className="p-3 rounded-xl bg-gray-800 border border-gray-700">
+                                    <p className="text-[11px] text-gray-400 uppercase">Check-In Streak</p>
+                                    <p className="text-xl font-bold text-white mt-1">
+                                        {analytics.user.currentStreak}d
+                                    </p>
+                                    <p className="text-[11px] text-gray-500">
+                                        Best: {analytics.user.highestStreak}d
+                                    </p>
+                                </div>
+
+                                <div className="p-3 rounded-xl bg-gray-800 border border-gray-700">
+                                    <p className="text-[11px] text-gray-400 uppercase">Unlocked / Referrals</p>
+                                    <p className="text-xl font-bold text-white mt-1">
+                                        {analytics.user.unlockedChaptersCount}
+                                    </p>
+                                    <p className="text-[11px] text-gray-500">
+                                        {analytics.referralsMade} referred users
+                                    </p>
+                                </div>
+                            </div>
+
+                            {/* Bonus Economy Row */}
+                            <div className="grid grid-cols-3 gap-3 text-center text-xs">
+                                <div className="p-2.5 rounded-lg bg-cyan-500/10 border border-cyan-500/30">
+                                    <span className="text-gray-400 block">Total Bonus Earned</span>
+                                    <strong className="text-cyan-400 text-sm">
+                                        +{analytics.monetization.bonusEarned}
+                                    </strong>
+                                </div>
+                                <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30">
+                                    <span className="text-gray-400 block">Total Bonus Spent</span>
+                                    <strong className="text-rose-400 text-sm">
+                                        {analytics.monetization.bonusSpent}
+                                    </strong>
+                                </div>
+                                <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30">
+                                    <span className="text-gray-400 block">Purchased Spent</span>
+                                    <strong className="text-[#E4883E] text-sm">
+                                        {analytics.monetization.purchasedSpent}
+                                    </strong>
+                                </div>
+                            </div>
+
+                            {/* Books Reading */}
+                            <div>
+                                <h4 className="text-sm font-semibold text-gray-300 mb-2">
+                                    Books Reading ({analytics.booksReading.length})
+                                </h4>
+                                {analytics.booksReading.length === 0 ? (
+                                    <p className="text-xs text-gray-500 p-3 rounded-lg bg-gray-800/40">
+                                        No reading progress recorded yet.
+                                    </p>
+                                ) : (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        {analytics.booksReading.map((book) => (
+                                            <div
+                                                key={book.bookId}
+                                                className="flex items-center gap-3 p-3 rounded-xl bg-gray-800/60 border border-gray-700/80"
+                                            >
+                                                {book.bookImage && (
+                                                    <img
+                                                        src={book.bookImage}
+                                                        alt={book.title}
+                                                        className="w-10 h-14 object-cover rounded-lg flex-shrink-0"
+                                                    />
+                                                )}
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="text-sm font-semibold text-white truncate">
+                                                        {book.title}
+                                                    </p>
+                                                    <p className="text-xs text-cyan-400 mt-0.5">
+                                                        {book.qualifiedPremiumChaptersCount} premium ch. read
+                                                    </p>
+                                                    <p className="text-[11px] text-gray-500 mt-0.5">
+                                                        Last read:{" "}
+                                                        {book.lastReadAt
+                                                            ? new Date(book.lastReadAt).toLocaleDateString()
+                                                            : "—"}
+                                                        {book.completionRewardClaimed && (
+                                                            <span className="ml-2 text-green-400 font-semibold">
+                                                                ✓ Completed
+                                                            </span>
+                                                        )}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Recent Transactions */}
+                            {analytics.recentTransactions.length > 0 && (
+                                <div>
+                                    <h4 className="text-sm font-semibold text-gray-300 mb-2">
+                                        Recent Transactions
+                                    </h4>
+                                    <div className="divide-y divide-gray-800 border border-gray-800 rounded-lg overflow-hidden">
+                                        {analytics.recentTransactions.map((tx) => (
+                                            <div
+                                                key={tx._id}
+                                                className="p-2.5 flex items-center justify-between text-xs bg-gray-800/30"
+                                            >
+                                                <div>
+                                                    <span className="font-semibold text-white">
+                                                        ${tx.amount} • {tx.coins} coins
+                                                    </span>
+                                                    <p className="text-gray-500 mt-0.5">
+                                                        {new Date(tx.createdAt).toLocaleString()}
+                                                    </p>
+                                                </div>
+                                                <span
+                                                    className={`badge badge-sm ${
+                                                        tx.status === "successful"
+                                                            ? "badge-success"
+                                                            : "badge-ghost"
+                                                    }`}
+                                                >
+                                                    {tx.status}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    ) : null}
+
+                    <div className="modal-action mt-2">
+                        <form method="dialog">
+                            <button className="btn btn-sm btn-outline">Close</button>
+                        </form>
+                    </div>
+                </div>
+                <form method="dialog" className="modal-backdrop">
+                    <button>close</button>
+                </form>
+            </dialog>
 
             {/* Manual Coin Credit Modal */}
             <dialog id="adjust-coins-modal" className="modal">
