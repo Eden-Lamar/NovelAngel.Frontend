@@ -565,7 +565,7 @@ function SendEmail() {
         {/* RIGHT COLUMN: Live Editorial Email Preview */}
         <div className="xl:col-span-6 sticky top-6">
           <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-gray-400 mb-3">
-            <MdVisibility className="text-base text-[#E4883E]" /> Live Preview (matches emailService.js)
+            <MdVisibility className="text-base text-[#E4883E]" /> Live Preview
           </div>
 
           <div
@@ -657,7 +657,7 @@ function SendEmail() {
               )}
 
               {/* CTA Button */}
-              {form.ctaText && (
+              {form.ctaText && form.ctaUrl && (
                 <div className="pt-7">
                   <span
                     className="inline-block px-7 py-3.5 rounded-md text-xs font-bold uppercase tracking-[2px]"
