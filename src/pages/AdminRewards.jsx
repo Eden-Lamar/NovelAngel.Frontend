@@ -7,75 +7,101 @@ import "animate.css";
 const KPI_GLOSSARY = [
   {
     id: "issued-redeemed",
-    title: "Issued vs Redeemed & Burn Rate",
-    category: "Bonus Coin Economy",
-    summary:
-      "Total bonus coins credited across all users during the selected month vs. total bonus coins spent unlocking chapters.",
-    details:
-      "Burn Rate = (Spent ÷ Issued) × 100. A healthy burn rate (60%–85%) shows readers are actively spending earned bonus coins on chapters rather than hoarding them.",
+    title: "Issued vs Redeemed",
+    category: "Bonus coins",
+    summary: "How many free bonus coins you gave out this month, and how many readers actually spent.",
+    points: [
+      "Issued = free bonus coins given to readers this month.",
+      "Redeemed = bonus coins readers used to unlock chapters.",
+      "Burn rate = redeemed ÷ issued. If you issued 1,000 and readers spent 700, the burn rate is 70%.",
+    ],
+    tip: "A burn rate of about 60–85% is healthy. Below that, readers are saving coins instead of using them, and unused coins expire.",
   },
   {
     id: "outstanding-liability",
-    title: "Outstanding Liability & Expired Coins",
-    category: "Bonus Coin Economy",
-    summary:
-      "Total unexpired bonus coins currently sitting in all users' wallets across the entire platform.",
-    details:
-      "Bonus coins expire at the end of the calendar month following the month they were earned. 'Expired this month' counts bonus coins swept by the expiration job during the selected month.",
+    title: "Outstanding Liability",
+    category: "Bonus coins",
+    summary: "The free bonus coins that readers are holding right now and could still spend on chapters.",
+    points: [
+      "This is today's total across all readers, not only the month you picked.",
+      "Bonus coins expire at the end of the month after the one they were earned in.",
+      "'Expired this month' = bonus coins that disappeared unused during the month you picked.",
+    ],
+    tip: "A big liability means lots of free chapter unlocks are waiting. A big expired number means readers aren't using the coins you give them.",
   },
   {
     id: "routine-budget",
     title: "Routine Budget / Earner",
-    category: "Bonus Coin Economy",
-    summary:
-      "Average and maximum routine bonus coins earned per active user from daily check-ins, reading milestones, and novel completions.",
-    details:
-      "Excludes referral bonuses and leaderboard prizes so you can monitor baseline free-coin inflation per reader.",
+    category: "Bonus coins",
+    summary: "How many free coins a typical reader earns just from everyday activity.",
+    points: [
+      "Counts daily check-ins, reading milestones and finishing novels.",
+      "Doesn't count referral bonuses or leaderboard prizes.",
+      "'Earners' = readers who earned at least one routine coin this month.",
+      "Average = the typical earner. Max single user = the biggest earner.",
+    ],
+    tip: "If the average keeps climbing, you're handing out more free coins each month. A max far above the average is worth a quick look.",
   },
   {
     id: "reward-conversion",
     title: "Reward → Paid Conversion",
-    category: "Bonus Coin Economy",
-    summary:
-      "Percentage of users who received reward bonus coins in the selected month and also completed a real-money coin purchase.",
-    details:
-      "Excludes the 30-coin welcome gift so this measures how effectively ongoing engagement rewards convert free readers into paying customers.",
+    category: "Bonus coins",
+    summary: "Out of the readers who got reward coins this month, how many also paid real money for coins.",
+    points: [
+      "Recipients = readers who got reward bonus coins this month.",
+      "Buyers = those recipients who also bought coins with real money.",
+      "The 30-coin welcome gift isn't counted, so this reflects your ongoing rewards only.",
+    ],
+    tip: "Higher is better. It means free rewards are turning readers into paying customers.",
   },
   {
     id: "revenue-arpu",
     title: "Monthly Revenue & ARPU",
-    category: "Monetization, Referrals & Retention",
-    summary:
-      "Total gross USD revenue from successful coin purchases in the selected month, plus average revenue and purchased coins per active reader.",
-    details:
-      "ARPU (Average Revenue Per User) = Total Monthly USD Revenue ÷ Monthly Active Readers.",
+    category: "Money, referrals & habits",
+    summary: "How much money coin sales brought in this month, and how much that is per active reader.",
+    points: [
+      "Revenue = total USD from successful coin purchases this month.",
+      "ARPU (average revenue per user) = revenue ÷ active readers.",
+      "The card also shows how many purchased coins each active reader bought on average.",
+    ],
+    tip: "Revenue can rise just because you have more readers. ARPU shows whether each reader is actually spending more.",
   },
   {
     id: "referral-funnel",
     title: "Referral Funnel",
-    category: "Monetization, Referrals & Retention",
-    summary:
-      "Tracks invited friends from signup → email verification → first real-money coin purchase for the selected month.",
-    details:
-      "Referrers earn bonus coins when an invited friend verifies their email (up to the monthly cap) and an extra bonus when that friend makes their first coin purchase.",
+    category: "Money, referrals & habits",
+    summary: "What happened to the friends your readers invited, step by step.",
+    points: [
+      "Step 1: a friend signs up using a referral link.",
+      "Step 2: they verify their email. The referrer earns coins here, up to the monthly cap.",
+      "Step 3: they make their first coin purchase. The referrer earns extra coins.",
+      "The card shows verified signups out of total signups, then first purchases.",
+    ],
+    tip: "Many signups but few verified means people aren't confirming their email. Many verified but few purchases means invited friends read but don't buy.",
   },
   {
     id: "active-readers",
-    title: "Active Readers & Novel Completions",
-    category: "Monetization, Referrals & Retention",
-    summary:
-      "Platform-wide count of reader-novel progress records updated during the selected month and total novel completion bonuses awarded.",
-    details:
-      "A novel completion bonus triggers when a reader finishes the final published chapter of a novel with >= 80% scroll depth and >= 30 seconds dwell time.",
+    title: "Active Readers & Completions",
+    category: "Money, referrals & habits",
+    summary: "How many readers were reading this month, and how many finished a whole novel.",
+    points: [
+      "Active reader sessions = book progress records updated this month.",
+      "Novels completed = completion bonuses given out this month.",
+      "A novel counts as finished when the reader gets through the last published chapter, scrolls at least 80% of it and spends at least 30 seconds on it.",
+    ],
+    tip: "This is the number to compare against when judging revenue and ARPU.",
   },
   {
     id: "streak-retention",
     title: "Check-In Streak Retention",
-    category: "Monetization, Referrals & Retention",
-    summary:
-      "Platform-wide count of users currently holding a 3+ day consecutive check-in streak and users who have completed a full 7-day check-in cycle.",
-    details:
-      "Completing Day 7 awards the highest daily coin payout plus 10 monthly leaderboard points, then cycles back to Day 1 on the next consecutive check-in.",
+    category: "Money, referrals & habits",
+    summary: "How many readers have built a daily check-in habit.",
+    points: [
+      "3+ day streak = readers currently on a streak of 3 or more days in a row.",
+      "Reached 7-day streak = readers who completed a full 7-day cycle.",
+      "Day 7 pays the most coins plus bonus leaderboard points, then the cycle starts again.",
+    ],
+    tip: "A growing 3+ day number means readers are coming back daily.",
   },
 ];
 
@@ -544,7 +570,7 @@ function AdminRewards() {
                           className="border-b border-gray-700/50 hover:bg-cyan-500/10 cursor-pointer transition-colors"
                           title="Click to view points & bonus coin breakdown"
                         >
-                          <td className="font-bold text-[##E4883E]">#{r.rank}</td>
+                          <td className="font-bold text-[#E4883E]">#{r.rank}</td>
                           <td>
                             <div className="flex items-center gap-3">
                               <img
@@ -796,18 +822,23 @@ function AdminRewards() {
                 <div
                   key={item.id}
                   id={`glossary-${item.id}`}
-                  className={`p-3.5 rounded-xl border transition-colors ${
-                    isHighlighted
-                      ? "bg-cyan-500/10 border-cyan-400"
-                      : "bg-gray-800/70 border-gray-700/80"
+                  className={`p-4 rounded-xl border transition-colors ${
+                    isHighlighted ? "bg-cyan-500/10 border-cyan-400" : "bg-gray-800/70 border-gray-700/80"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <h4 className="font-semibold text-sm text-white">{item.title}</h4>
                     <span className="badge badge-sm badge-primary badge-outline">{item.category}</span>
                   </div>
-                  <p className="text-xs text-gray-200 mt-1.5">{item.summary}</p>
-                  <p className="text-xs text-gray-400 mt-1">{item.details}</p>
+                  <p className="text-sm text-gray-100 mt-2">{item.summary}</p>
+                  <ul className="mt-2 space-y-1 text-xs text-gray-300 list-disc pl-4">
+                    {item.points.map((p) => (
+                      <li key={p}>{p}</li>
+                    ))}
+                  </ul>
+                  <p className="mt-3 text-xs text-cyan-300">
+                    <b>What to watch:</b> {item.tip}
+                  </p>
                 </div>
               );
             })}
@@ -828,7 +859,7 @@ function AdminRewards() {
       <dialog id="reader-breakdown-modal" className="modal">
         <div className="modal-box max-w-2xl bg-gray-900 border border-gray-700">
           <div className="flex items-center justify-between pb-3 border-b border-gray-800">
-            <h3 className="font-bold text-lg text-[#FFD700]">
+            <h3 className="font-bold text-lg text-gold">
               Reader Breakdown ({selectedMonth})
             </h3>
             <form method="dialog">
@@ -864,7 +895,7 @@ function AdminRewards() {
                   <p className="text-cyan-400 font-semibold">
                     {selectedReaderBreakdown.user.bonusCoins} Bonus
                   </p>
-                  <p className="text-[#FFD700] font-semibold">
+                  <p className="text-gold font-semibold">
                     {selectedReaderBreakdown.user.purchasedCoins} Purchased
                   </p>
                 </div>
@@ -969,8 +1000,8 @@ function AdminRewards() {
                               title={`${ch.title} (${ch.isLocked ? `Locked • ${ch.coinCost} coins` : 'Free'})`}
                               className={`px-2 py-0.5 rounded text-[11px] font-medium border ${
                                 ch.isLocked
-                                  ? 'bg-cyan-500/10 text-cyan-300 border-cyan-500/40'
-                                  : 'bg-rose-500/10 text-rose-300 border-rose-500/40'
+                                  ? 'bg-rose-500/10 text-rose-300 border-rose-500/40' // Locked chapters styled in rose color
+                                  : 'bg-blue-500/10 text-blue-300 border-blue-500/40' // Unlocked chapters styled in blue color
                               }`}
                             >
                               Ch. {ch.chapterNo}
