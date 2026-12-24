@@ -1,610 +1,514 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import api from "../../api/axios";
-import { startCase } from 'lodash';
+import { startCase } from "lodash";
 import { useParams, useSearchParams, Link, useNavigate } from "react-router-dom";
-import { FaBookOpen, FaLock } from "react-icons/fa";
-import { RiArrowLeftSLine, RiArrowRightSLine, RiSettings3Line, RiCloseLine  } from "react-icons/ri";
+import { FaLock } from "react-icons/fa";
+import { RiArrowLeftSLine, RiArrowRightSLine, RiSettings3Line, RiCloseLine } from "react-icons/ri";
 import { GiTwoCoins } from "react-icons/gi";
 import { GrDownload } from "react-icons/gr";
-import { LuCalendarRange } from "react-icons/lu";
-import DOMPurify from 'dompurify';
-import 'animate.css';
+import { LuCalendarRange, LuClock } from "react-icons/lu";
+import DOMPurify from "dompurify";
+import "animate.css";
 import { useAuth } from "../../context/AuthContext";
 
+const DEFAULT_SETTINGS = {
+  fontSize: 20,
+  fontFamily: "serif",
+  lineSpacing: 1.6,
+  backgroundGradient: true,
+  textAlignment: "left",
+  letterSpacing: 0,
+  wordSpacing: 0,
+};
+
+const SETTINGS_KEY = "admin-reader-settings";
+
+// Saved reading settings (storage can be unavailable, so always guard it)
+const loadSettings = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY));
+    return saved ? { ...DEFAULT_SETTINGS, ...saved } : DEFAULT_SETTINGS;
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+};
+
+const FONT_OPTIONS = [
+  { value: "serif", label: "Serif" },
+  { value: "sans-serif", label: "Sans" },
+  { value: "monospace", label: "Mono" },
+];
+
+const ALIGN_OPTIONS = ["left", "center", "justify"];
+
+const SLIDERS = [
+  { key: "fontSize", label: "Text size", min: 12, max: 32, step: 1, unit: "px" },
+  { key: "lineSpacing", label: "Line spacing", min: 1, max: 3, step: 0.1, unit: "" },
+  { key: "letterSpacing", label: "Letter spacing", min: -2, max: 5, step: 0.5, unit: "px" },
+  { key: "wordSpacing", label: "Word spacing", min: -2, max: 10, step: 0.5, unit: "px" },
+];
+
+const formatDate = (date) =>
+  new Date(date).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+
+// Reading time from the visible text only (the content may be HTML)
+const calculateReadingTime = (content) => {
+  if (!content) return "0 min";
+  const text = content.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").trim();
+  if (!text) return "0 min";
+  const minutes = Math.max(1, Math.ceil(text.split(/\s+/).length / 200));
+  return minutes === 1 ? "1 min" : `${minutes} mins`;
+};
+
+// Detects the HTML produced by the editor
+const isHtmlContent = (text) => Boolean(text) && /<p>|<br>|<div>|<ul>|<ol>|<strong>|<em>/i.test(text);
+
 function BookReader() {
-    const { auth } = useAuth(); // Get auth context for token
-		const navigate = useNavigate();
-    const { bookId } = useParams();
-		const [realBookId, setRealBookId] = useState(null);
-    const [searchParams, setSearchParams] = useSearchParams();
-    const currentChapterParam = searchParams.get('chapterNo') || searchParams.get('chapterId');
-    const [chapterData, setChapterData] = useState(null);
-    const [bookChapters, setBookChapters] = useState([]);
-		const [bookLink, setBookLink] = useState(null);
-    const [currentChapterIndex, setCurrentChapterIndex] = useState(-1);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(null);
-		const [unlockLoading, setUnlockLoading] = useState(false);
-		const [unlockError, setUnlockError] = useState(null)
-			console.log("chapter:", chapterData);
+  const { auth } = useAuth();
+  const navigate = useNavigate();
+  const { bookId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const currentChapterParam = searchParams.get("chapterNo") || searchParams.get("chapterId");
 
-   // Reading Settings State
-    const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-    const [activeTab, setActiveTab] = useState('text');
-    const [readingSettings, setReadingSettings] = useState({
-        fontSize: 20,
-        fontFamily: 'serif',
-        lineSpacing: 1.6,
-        backgroundGradient: true,
-        textAlignment: 'left',
-        letterSpacing: 0,
-        wordSpacing: 0,
-    });
+  const unlockModal = useRef(null);
 
-    // Fetch book and chapter details
-    useEffect(() => {
-        const fetchData = async () => {
-            setLoading(true);
-            try {
-                // 1. Fetch book first
-                const bookResponse = await api.get(`/books/${bookId}`, {
-                    headers: { Authorization: `Bearer ${auth?.token}` }
-                });
-                const fetchedBook = bookResponse.data.data;
+  const [realBookId, setRealBookId] = useState(null);
+  const [chapterData, setChapterData] = useState(null);
+  const [bookChapters, setBookChapters] = useState([]);
+  const [bookLink, setBookLink] = useState(null);
+  const [currentChapterIndex, setCurrentChapterIndex] = useState(-1);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [unlockLoading, setUnlockLoading] = useState(false);
+  const [unlockError, setUnlockError] = useState(null);
 
-                // --- NEW: Redirect if using old ID, preserving chapterId query ---
-                if (fetchedBook.slug && bookId !== fetchedBook.slug) {
-                    const currentParams = searchParams.toString();
-                    navigate(`/admin/books/${fetchedBook.slug}/read${currentParams ? `?${currentParams}` : ''}`, { replace: true });
-                    return; 
-                }
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [readingSettings, setReadingSettings] = useState(loadSettings);
 
-                // 2. Save the real ID to state to use in other functions
-                const actualId = fetchedBook._id;
-                setRealBookId(actualId);
+  // Fetch book and chapter details
+  useEffect(() => {
+    const fetchData = async () => {
+      setLoading(true);
+      try {
+        const bookResponse = await api.get(`/books/${bookId}`, {
+          headers: { Authorization: `Bearer ${auth?.token}` },
+        });
+        const fetchedBook = bookResponse.data.data;
 
-                setBookChapters(fetchedBook.chapters);
-                setBookLink(fetchedBook.buyMeACoffeeLink);
-
-                // 3. Fetch chapter using the params (number or ID)
-                if (currentChapterParam) {
-                    const chapterResponse = await api.get(`/books/${actualId}/chapters/${currentChapterParam}`, {
-                        headers: { Authorization: `Bearer ${auth?.token}` }
-                    });
-                    setChapterData(chapterResponse.data.data);
-										
-										// Find the index by matching either the chapterNo or the _id
-                    const index = fetchedBook.chapters.findIndex(ch => ch.chapterNo.toString() === currentChapterParam.toString() || ch._id === currentChapterParam);
-                    setCurrentChapterIndex(index !== -1 ? index : 0);
-                } else {
-                    // Default to first chapter
-                    const firstChapter = fetchedBook.chapters[0];
-                    if (firstChapter) {
-                        const chapterResponse = await api.get(`/books/${actualId}/chapters/${firstChapter.chapterNo}`, {
-                            headers: { Authorization: `Bearer ${auth?.token}` }
-                        });
-                        setChapterData(chapterResponse.data.data);
-                        setCurrentChapterIndex(0);
-                        
-                        // CHANGED: Set chapterNo in the URL instead of ID
-                        setSearchParams({ chapterNo: firstChapter.chapterNo });
-                    }
-                }
-                setError(null);
-            } catch (err) {
-                const errorMessage = err.response?.data?.message || "Failed to load chapter.";
-                setError(errorMessage);
-                console.error("Error fetching data:", err.response);
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchData();
-    }, [bookId, currentChapterParam, setSearchParams, auth?.token, navigate, searchParams]);
-
-    // Clear error after 5 seconds
-    useEffect(() => {
-        if (error || unlockError) {
-            const timer = setTimeout(() =>{
-							setError(null),
-							setUnlockError(null);
-						}, 5000);
-            return () => clearTimeout(timer);
+        // Redirect to the slug URL if we arrived with an old ID, keeping the chapter query
+        if (fetchedBook.slug && bookId !== fetchedBook.slug) {
+          const currentParams = searchParams.toString();
+          navigate(`/admin/books/${fetchedBook.slug}/read${currentParams ? `?${currentParams}` : ""}`, { replace: true });
+          return;
         }
-    }, [error, unlockError]);
 
-		// Handle unlock chapter
-    const handleUnlockChapter = async () => {
-        setUnlockLoading(true);
-        setUnlockError(null);
-        try {
-					// CHANGED: Grab the real MongoDB ID from the loaded chapter data
-          const actualChapterId = chapterData.chapter._id;
+        const actualId = fetchedBook._id;
+        setRealBookId(actualId);
+        setBookChapters(fetchedBook.chapters);
+        setBookLink(fetchedBook.buyMeACoffeeLink);
 
-							await api.post(
-                `/books/${realBookId}/chapters/${actualChapterId}/unlock`,
-                {},
-                {
-                    headers: { Authorization: `Bearer ${auth?.token}` }
-                }
-            );
-            // Refetch chapter to update isLocked status
-            const chapterResponse = await api.get(`/books/${realBookId}/chapters/${currentChapterParam}`, {
-                headers: { Authorization: `Bearer ${auth?.token}` }
+        if (currentChapterParam) {
+          const chapterResponse = await api.get(`/books/${actualId}/chapters/${currentChapterParam}`, {
+            headers: { Authorization: `Bearer ${auth?.token}` },
+          });
+          setChapterData(chapterResponse.data.data);
+
+          // Match by chapter number or by _id
+          const index = fetchedBook.chapters.findIndex(
+            (ch) => ch.chapterNo.toString() === currentChapterParam.toString() || ch._id === currentChapterParam
+          );
+          setCurrentChapterIndex(index !== -1 ? index : 0);
+        } else {
+          // Default to the first chapter
+          const firstChapter = fetchedBook.chapters[0];
+          if (firstChapter) {
+            const chapterResponse = await api.get(`/books/${actualId}/chapters/${firstChapter.chapterNo}`, {
+              headers: { Authorization: `Bearer ${auth?.token}` },
             });
             setChapterData(chapterResponse.data.data);
-            document.getElementById('purchase-chapter-modal').close();
-        } catch (err) {
-						document.getElementById('purchase-chapter-modal').close();
-            const errorMessage = err.response?.data?.message || "Failed to unlock chapter.";
-            setUnlockError(errorMessage);
-            console.error("Error unlocking chapter:", err.response);
-        } finally {
-            setUnlockLoading(false);
+            setCurrentChapterIndex(0);
+            setSearchParams({ chapterNo: firstChapter.chapterNo });
+          }
         }
+        setError(null);
+      } catch (err) {
+        setError(err.response?.data?.message || "Failed to load chapter.");
+        console.error("Error fetching data:", err.response);
+      } finally {
+        setLoading(false);
+      }
     };
+    fetchData();
+  }, [bookId, currentChapterParam, setSearchParams, auth?.token, navigate, searchParams]);
 
-    // Navigate to previous/next chapter
-    const handleNavigation = (direction) => {
-        const newIndex = direction === 'next' ? currentChapterIndex + 1 : currentChapterIndex - 1;
-        if (newIndex >= 0 && newIndex < bookChapters.length) {
-            // CHANGED: Use chapterNo for navigation
-            setSearchParams({ chapterNo: bookChapters[newIndex].chapterNo });
-        }
-    };
+  // Clear messages after 5 seconds
+  useEffect(() => {
+    if (error || unlockError) {
+      const timer = setTimeout(() => {
+        setError(null);
+        setUnlockError(null);
+      }, 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [error, unlockError]);
 
-    // Format date
-    const formatDate = (date) => {
-        return new Date(date).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric'
-        });
-    };
+  // Remember reading settings between visits
+  useEffect(() => {
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(readingSettings));
+    } catch {
+      // storage unavailable: settings just last for this visit
+    }
+  }, [readingSettings]);
 
-		  // Calculate estimated reading time
-    const calculateReadingTime = (content) => {
-        if (!content) return "0 min";
-        
-        const wordsPerMinute = 200; // Average reading speed
-        const words = content.trim().split(/\s+/).length;
-        const minutes = Math.ceil(words / wordsPerMinute);
-        
-        if (minutes < 1) return "Less than 1 min";
-        if (minutes === 1) return "1 min";
-        return `${minutes} mins`;
-    };
+  // Returns true when the chapter was unlocked
+  const handleUnlockChapter = async () => {
+    setUnlockLoading(true);
+    setUnlockError(null);
+    try {
+      const actualChapterId = chapterData.chapter._id;
+      await api.post(
+        `/books/${realBookId}/chapters/${actualChapterId}/unlock`,
+        {},
+        { headers: { Authorization: `Bearer ${auth?.token}` } }
+      );
+      // Refetch so the chapter comes back unlocked
+      const chapterResponse = await api.get(`/books/${realBookId}/chapters/${currentChapterParam}`, {
+        headers: { Authorization: `Bearer ${auth?.token}` },
+      });
+      setChapterData(chapterResponse.data.data);
+      unlockModal.current?.close();
+      return true;
+    } catch (err) {
+      unlockModal.current?.close();
+      setUnlockError(err.response?.data?.message || "Failed to unlock chapter.");
+      console.error("Error unlocking chapter:", err.response);
+      return false;
+    } finally {
+      setUnlockLoading(false);
+    }
+  };
 
+  const handleNavigation = (direction) => {
+    const newIndex = direction === "next" ? currentChapterIndex + 1 : currentChapterIndex - 1;
+    if (newIndex >= 0 && newIndex < bookChapters.length) {
+      setSearchParams({ chapterNo: bookChapters[newIndex].chapterNo });
+      window.scrollTo({ top: 0 });
+    }
+  };
 
-		// Update reading settings
-    const updateSetting = (key, value) => {
-        setReadingSettings(prev => ({
-            ...prev,
-            [key]: value
-        }));
-    };
+  const updateSetting = (key, value) => setReadingSettings((prev) => ({ ...prev, [key]: value }));
 
-		// Generate dynamic styles for chapter content
-    const getContentStyles = () => {
-			const fontFamilyMap = {
-					serif: 'serif',
-					'sans-serif': 'sans-serif',
-					monospace: 'monospace'
-			};
+  const contentStyles = {
+    fontSize: `${readingSettings.fontSize}px`,
+    fontFamily: readingSettings.fontFamily,
+    lineHeight: readingSettings.lineSpacing,
+    textAlign: readingSettings.textAlignment,
+    letterSpacing: `${readingSettings.letterSpacing}px`,
+    wordSpacing: `${readingSettings.wordSpacing}px`,
+    userSelect: "none",
+  };
 
-			return {
-            fontSize: `${readingSettings.fontSize}px`,
-            fontFamily: fontFamilyMap[readingSettings.fontFamily],
-            lineHeight: readingSettings.lineSpacing,
-            textAlign: readingSettings.textAlignment,
-            letterSpacing: `${readingSettings.letterSpacing}px`,
-            wordSpacing: `${readingSettings.wordSpacing}px`,
-        };
-    };
+  const chapter = chapterData?.chapter;
+  const message = error || unlockError;
 
-		// Helper function to detect if content is HTML
-		const isHtmlContent = (text) => {
-				if (!text) return false;
-				// Check for common HTML tags created by Quill
-				return /<p>|<br>|<div>|<ul>|<ol>|<strong>|<em>/i.test(text);
-		};
+  const navButtons = [
+    { id: "prev", disabled: currentChapterIndex <= 0 },
+    { id: "next", disabled: currentChapterIndex >= bookChapters.length - 1 },
+  ];
 
-    return (
-        <main className="main-container p-4">
-            {/* Error Alert */}
-            {error || unlockError && (
-                <div className="fixed left-1/2 top-4 -translate-x-1/2 z-50 animate__animated animate__fadeInDown">
-                    <div role="alert" className="alert alert-error w-auto max-w-[90vw] lg:max-w-[60vw]">
-                        <svg
-                            className="h-6 w-6 shrink-0 stroke-current"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                        >
-                            <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth="2"
-                                d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"
-                            />
-                        </svg>
-                        <span>{error ? error : unlockError ? unlockError : null}</span>
-                    </div>
-                </div>
+  return (
+    <main className="mx-auto max-w-5xl p-4 md:p-6">
+      {/* Toast */}
+      {message && (
+        <div className="toast toast-top toast-center z-50 animate__animated animate__fadeInDown">
+          <div role="alert" className="alert alert-error shadow-lg">
+            <span>{message}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Top bar */}
+      {loading ? (
+        <div className="mb-6 flex items-center justify-between">
+          <div className="skeleton h-8 w-1/2" />
+          <div className="skeleton h-9 w-9 rounded-full" />
+        </div>
+      ) : chapter ? (
+        <header className="mb-6 flex items-center justify-between gap-3">
+          <Link to={`/admin/books/${bookId}`} className="group flex min-w-0 items-center gap-1">
+            <RiArrowLeftSLine className="shrink-0 text-2xl text-gold transition-transform group-hover:-translate-x-0.5" />
+            <span className="truncate font-erica text-xl capitalize tracking-wide text-gold md:text-2xl">{chapterData.bookTitle}</span>
+          </Link>
+
+          <div className="flex shrink-0 items-center gap-2">
+            {bookChapters.length > 1 && (
+              <select
+                aria-label="Jump to chapter"
+                value={chapter.chapterNo}
+                onChange={(e) => setSearchParams({ chapterNo: e.target.value })}
+                className="select select-bordered select-sm max-w-[9rem] rounded-full"
+              >
+                {bookChapters.map((ch) => (
+                  <option key={ch._id} value={ch.chapterNo}>
+                    Chapter {ch.chapterNo}
+                  </option>
+                ))}
+              </select>
+            )}
+            {!chapter.isLocked && (
+              <button
+                type="button"
+                onClick={() => setIsSettingsOpen(true)}
+                className="btn btn-circle btn-ghost btn-sm text-gold"
+                title="Reading settings"
+                aria-label="Reading settings"
+              >
+                <RiSettings3Line className="text-xl" />
+              </button>
+            )}
+          </div>
+        </header>
+      ) : null}
+
+      {/* Reading page */}
+      <article
+        className={`rounded-3xl border border-base-content/10 p-5 sm:p-8 lg:p-12 ${
+          readingSettings.backgroundGradient ? "bg-custom-striped" : "bg-base-200"
+        }`}
+      >
+        {loading ? (
+          <div className="space-y-3">
+            <div className="skeleton h-5 w-24" />
+            <div className="skeleton h-9 w-3/4" />
+            <div className="skeleton h-4 w-1/2" />
+            <div className="skeleton mt-6 h-40 w-full" />
+          </div>
+        ) : chapter ? (
+          <>
+            <p className="font-erica text-2xl tracking-wide text-gold">Chapter {chapter.chapterNo}</p>
+            <h1 className="mt-1 break-words text-3xl font-extrabold capitalize leading-tight tracking-tight sm:text-4xl">
+              {chapter.title}
+            </h1>
+            <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-base-content/60">
+              <span className="flex items-center gap-1.5"><LuCalendarRange /> {formatDate(chapter.createdAt)}</span>
+              <span className="flex items-center gap-1.5"><LuClock /> {calculateReadingTime(chapter.content)} read</span>
+            </p>
+
+            <div className="my-6 h-px bg-base-content/10" />
+
+            {chapter.isLocked ? (
+              <div className="flex flex-col items-center gap-3 py-8 text-center">
+                <span className="flex h-16 w-16 items-center justify-center rounded-full bg-gold/15 text-2xl text-gold">
+                  <FaLock />
+                </span>
+                <h2 className="text-2xl font-bold">Chapter locked</h2>
+                <p className="text-base-content/60">Unlock it with coins to keep reading.</p>
+                <button
+                  type="button"
+                  className="btn mt-2 gap-2 rounded-full border-none bg-gold px-8 text-black hover:bg-gold/90"
+                  onClick={() => unlockModal.current?.showModal()}
+                  disabled={unlockLoading}
+                >
+                  Unlock for <GiTwoCoins className="text-lg" /> {chapter.coinCost}
+                </button>
+              </div>
+            ) : isHtmlContent(chapter.content) ? (
+              <div
+                draggable="false"
+                className="chapter-content"
+                style={contentStyles}
+                onContextMenu={(e) => e.preventDefault()}
+                dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(chapter.content) }}
+              />
+            ) : (
+              // Older plain-text chapters: whitespace-pre-wrap keeps their line breaks
+              <div
+                draggable="false"
+                className="block whitespace-pre-wrap"
+                style={contentStyles}
+                onContextMenu={(e) => e.preventDefault()}
+              >
+                {chapter.content}
+              </div>
             )}
 
-            {/* Settings Sidebar */}
-            {isSettingsOpen && (
-                <>
-                    {/* Backdrop */}
-                    <div 
-                        className="fixed inset-0 bg-black bg-opacity-50 z-40 transition-opacity duration-300"
-                        onClick={() => setIsSettingsOpen(false)}
-                    />
-                    
-                    {/* Settings Panel */}
-                    <div className="fixed right-0 top-0 h-full w-96 bg-[#1a1b23] border-l border-cyan-500 shadow-lg shadow-cyan-500/20 z-50 transform transition-transform duration-300 ease-in-out">
-                        {/* Header */}
-                        <div className="flex items-center justify-between p-4 border-b border-gray-700">
-                            <h3 className="text-xl font-semibold text-[#E4883E]">Reading Settings</h3>
-                            <button
-                                onClick={() => setIsSettingsOpen(false)}
-                                className="btn btn-ghost btn-sm text-gray-400 hover:text-white"
-                            >
-                                <RiCloseLine className="text-xl" />
-                            </button>
-                        </div>
-
-                        {/* Tabs */}
-                        <div className="flex border-b border-gray-700">
-                            <button
-                                onClick={() => setActiveTab('text')}
-                                className={`flex-1 py-3 px-4 text-sm font-medium transition-colors ${
-                                    activeTab === 'text' 
-                                        ? 'text-[#E4883E] border-b-2 border-[#E4883E] bg-gray-800' 
-                                        : 'text-gray-400 hover:text-white'
-                                }`}
-                            >
-                                Text
-                            </button>
-                            <button
-                                onClick={() => setActiveTab('appearance')}
-                                className={`flex-1 py-3 px-4 text-sm font-medium transition-colors ${
-                                    activeTab === 'appearance' 
-                                        ? 'text-[#E4883E] border-b-2 border-[#E4883E] bg-gray-800' 
-                                        : 'text-gray-400 hover:text-white'
-                                }`}
-                            >
-                                Appearance
-                            </button>
-                        </div>
-
-                        {/* Settings Content */}
-                        <div className="p-4 space-y-6 overflow-y-auto" style={{ height: 'calc(100vh - 120px)' }}>
-                            {activeTab === 'text' && (
-                                <>
-                                    {/* Text Size */}
-                                    <div>
-                                        <div className="flex justify-between items-center mb-2">
-                                            <label className="text-sm font-medium text-gray-300">Text Size</label>
-                                            <span className="text-sm text-[#E4883E]">{readingSettings.fontSize}px</span>
-                                        </div>
-                                        <div className="flex items-center gap-3">
-                                            <span className="text-xs text-gray-500">A</span>
-                                            <input
-                                                type="range"
-                                                min="12"
-                                                max="32"
-                                                value={readingSettings.fontSize}
-                                                onChange={(e) => updateSetting('fontSize', parseInt(e.target.value))}
-                                                className="range range-warning flex-1"
-                                            />
-                                            <span className="text-lg text-gray-500">A</span>
-                                        </div>
-                                    </div>
-
-                                    {/* Font Family */}
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-300 mb-2">Font</label>
-                                        <select
-                                            value={readingSettings.fontFamily}
-                                            onChange={(e) => updateSetting('fontFamily', e.target.value)}
-                                            className="select select-bordered w-full bg-gray-800 border-gray-600 text-white"
-                                        >
-                                            <option value="serif">Serif</option>
-                                            <option value="sans-serif">Sans Serif</option>
-                                            <option value="monospace">Monospace</option>
-                                        </select>
-                                    </div>
-
-                                    {/* Line Spacing */}
-                                    <div>
-                                        <div className="flex justify-between items-center mb-2">
-                                            <label className="text-sm font-medium text-gray-300">Line Spacing</label>
-                                            <span className="text-sm text-[#E4883E]">{readingSettings.lineSpacing}</span>
-                                        </div>
-                                        <input
-                                            type="range"
-                                            min="1"
-                                            max="3"
-                                            step="0.1"
-                                            value={readingSettings.lineSpacing}
-                                            onChange={(e) => updateSetting('lineSpacing', parseFloat(e.target.value))}
-                                            className="range range-warning w-full"
-                                        />
-                                    </div>
-
-                                      {/* Background Gradient */}
-                                    <div>
-                                        <div className="flex items-center justify-between">
-                                            <label className="text-sm font-medium text-gray-300">Background Gradient</label>
-                                            <input
-                                                type="checkbox"
-                                                checked={readingSettings.backgroundGradient}
-                                                onChange={(e) => updateSetting('backgroundGradient', e.target.checked)}
-                                                className="toggle toggle-warning"
-                                            />
-                                        </div>
-                                        <p className="text-xs text-gray-500 mt-1">Enable striped gradient background</p>
-                                    </div>
-
-                                    {/* Text Alignment */}
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-300 mb-3">Text Alignment</label>
-                                        <div className="flex gap-2">
-                                            {['left', 'center', 'justify'].map((align) => (
-                                                <button
-                                                    key={align}
-                                                    onClick={() => updateSetting('textAlignment', align)}
-                                                    className={`btn btn-sm flex-1 ${
-                                                        readingSettings.textAlignment === align
-                                                            ? 'btn-warning text-black'
-                                                            : 'btn-outline btn-warning'
-                                                    }`}
-                                                >
-                                                    {startCase(align)}
-                                                </button>
-                                            ))}
-                                        </div>
-                                    </div>
-
-                                    {/* Letter Spacing */}
-                                    <div>
-                                        <div className="flex justify-between items-center mb-2">
-                                            <label className="text-sm font-medium text-gray-300">Letter Spacing</label>
-                                            <span className="text-sm text-[#E4883E]">{readingSettings.letterSpacing}px</span>
-                                        </div>
-                                        <input
-                                            type="range"
-                                            min="-2"
-                                            max="5"
-                                            step="0.5"
-                                            value={readingSettings.letterSpacing}
-                                            onChange={(e) => updateSetting('letterSpacing', parseFloat(e.target.value))}
-                                            className="range range-warning w-full"
-                                        />
-                                    </div>
-
-                                    {/* Word Spacing */}
-                                    <div>
-                                        <div className="flex justify-between items-center mb-2">
-                                            <label className="text-sm font-medium text-gray-300">Word Spacing</label>
-                                            <span className="text-sm text-[#E4883E]">{readingSettings.wordSpacing}px</span>
-                                        </div>
-                                        <input
-                                            type="range"
-                                            min="-2"
-                                            max="10"
-                                            step="0.5"
-                                            value={readingSettings.wordSpacing}
-                                            onChange={(e) => updateSetting('wordSpacing', parseFloat(e.target.value))}
-                                            className="range range-warning w-full"
-                                        />
-                                    </div>
-                                </>
-                            )}
-
-                            {activeTab === 'appearance' && (
-                                <div className="text-center text-gray-500 py-8">
-                                    <p>Appearance settings coming soon...</p>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                </>
+            {bookLink && (
+              <a
+                href={bookLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-outline btn-warning glass-shimmer-effect mt-10 flex h-auto w-full flex-col gap-2 rounded-2xl py-3 font-bold sm:flex-row"
+              >
+                <GrDownload className="text-lg" />
+                <span>Tired of waiting?</span>
+                <span>Buy the complete ebook now!</span>
+              </a>
             )}
 
-            <div className="flex flex-col gap-6">
-                {/* Header */}
-                {loading ? (
-                    <div className="flex justify-between items-center">
-                        <div className="skeleton h-8 w-3/4"></div>
-                        <div className="skeleton h-10 w-24"></div>
-                    </div>
-                ) : chapterData ? (
-                    <div className="flex justify-between items-center border border-gray-800 p-4 rounded-xl">
-											<Link to={`/admin/books/${bookId}`} className="flex items-center group">
-												<RiArrowLeftSLine className="text-[#E4883E] text-2xl mt-1 group-hover:mr-2 transition-all duration-200" />
-                        <h2 className="text-xl font-semibold text-transparent capitalize bg-clip-text bg-gradient-to-r from-gold to-cyan-500">
-                            {chapterData.bookTitle}
-                        </h2>
-											</Link>
+            <nav className="mt-8 grid grid-cols-2 gap-3" aria-label="Chapter navigation">
+              {navButtons.map((nav) => (
+                <button
+                  key={nav.id}
+                  type="button"
+                  className={`btn rounded-full ${nav.id === "next" ? "border-none bg-gold text-black hover:bg-gold/90 disabled:bg-base-300 disabled:text-base-content/40" : "btn-outline"}`}
+                  onClick={() => handleNavigation(nav.id)}
+                  disabled={nav.disabled}
+                >
+                  {nav.id === "prev" && <RiArrowLeftSLine className="text-xl" />}
+                  {nav.id === "prev" ? "Previous" : "Next"}
+                  {nav.id === "next" && <RiArrowRightSLine className="text-xl" />}
+                </button>
+              ))}
+            </nav>
+          </>
+        ) : (
+          !error && <p className="py-10 text-center text-base-content/50">No chapters yet.</p>
+        )}
+      </article>
 
-											  {/* Settings Icon */}
-												{!chapterData.chapter.isLocked ? (
-													<button
-															onClick={() => setIsSettingsOpen(true)}
-															className="btn btn-ghost btn-sm text-[#E4883E] hover:text-white hover:bg-gray-700 transition-colors"
-															title="Reading Settings"
-													>
-															<RiSettings3Line className="text-xl" />
-													</button>
-												) : null}
-                    </div>
-                ) : null}
-
-                {/* Chapter Content */}
-                <div className={`card w-full p-4 border border-blue-500 shadow-md shadow-cyan-500/50 ${readingSettings.backgroundGradient ? 'bg-custom-striped' : 'bg-gray-800'}`}>
-                    {loading ? (
-                        <div className="card-body p-4">
-                            <div className="skeleton h-6 w-1/2 mb-2"></div>
-                            <div className="skeleton h-4 w-3/4 mb-2"></div>
-                            <div className="skeleton h-32 w-full mb-4"></div>
-                            <div className="flex justify-between">
-                                <div className="skeleton h-10 w-24"></div>
-                                <div className="skeleton h-10 w-24"></div>
-                            </div>
-                        </div>
-                    ) : chapterData && chapterData.chapter ? (
-                        <div className="card-body p-4">
-                            <div className="flex items-center gap-2">
-                                <div className={`flex-shrink-0 flex items-center justify-center w-8 h-8 border-2 ${chapterData.chapter.isLocked ? 'border-red-500 shadow-lg shadow-red-500/50' : 'border-cyan-500 shadow-lg shadow-cyan-500/50'} rounded-full`}>
-                                    {chapterData.chapter.isLocked ? (
-                                        <FaLock className="text-red-500 text-sm" />
-                                    ) : (
-                                        <FaBookOpen className="text-blue-500 text-sm" />
-                                    )}
-                                </div>
-                                <h3 className="text-2xl sm:text-5xl lg:text-3xl tracking-tight font-extrabold text-[#E4883E] flex gap-1">
-																	{/* Chapter number: never wrap */}
-                                    <span  className="whitespace-nowrap">{chapterData.chapter.chapterNo}.</span> 
-
-																		{/* Title: wraps normally but stays aligned on its own axis */}
-																		<span className="break-words capitalize text-[#f59f0a]">{chapterData.chapter.title}</span>
-                                </h3>
-                            </div>
-                            <p className="text-sm text-[#b9b9b9] flex items-center gap-1">
-                                <LuCalendarRange />
-																<span>{formatDate(chapterData.chapter.createdAt)}</span>
-                            </p>
-														<p className="text-sm text-[#b9b9b9] flex items-center gap-1">
-                                <span>📖</span>
-                                Estimated reading time: {calculateReadingTime(chapterData.chapter.content)}
-                            </p>
-
-                            {chapterData.chapter.isLocked ? (
-                                <div className="mt-4 flex flex-col items-center gap-2 text-red-500">
-                                    <div className="flex items-center justify-center w-14 h-14 border-2 border-red-500 shadow-lg shadow-red-500/50 rounded-full">
-																			<FaLock className="inline-block text-3xl" />
-																		</div>
-																		<h3 className="text-2xl font-bold tracking-tight">Chapter Locked</h3>
-                                    <p className="text-gray-400 mb-4">Unlock with coins to continue reading</p>
-																		<button
-                                        className="btn btn-info w-2/5"
-																				onClick={() => document.getElementById('purchase-chapter-modal').showModal()}
-                                        disabled={unlockLoading}
-                                    >
-                                        Unlock this chapter -
-                                        <GiTwoCoins className="text-[#E4883E] text-xl" />
-                                        {chapterData?.chapter?.coinCost}
-                                    </button>
-                                </div>
-                            ) : (
-                                // CHAPTER CONTENT RENDERING LOGIC
-																<div className="mt-4">
-																		{isHtmlContent(chapterData.chapter.content) ? (
-																				// OPTION A: NEW RICH TEXT CONTENT
-																				<div
-																						draggable="false"
-																						className="text-white chapter-content"
-																						style={{
-																								...getContentStyles(),
-																								userSelect: 'none',
-																						}}
-																						dangerouslySetInnerHTML={{
-																								__html: DOMPurify.sanitize(chapterData.chapter.content)
-																						}}
-																						onContextMenu={(e) => e.preventDefault()}
-																				/>
-																		) : (
-																				// OPTION B: OLD PLAIN TEXT CONTENT (Fallback)
-																				// We use 'whitespace-pre-wrap' to preserve \n line breaks
-																				<div
-																						draggable="false"
-																						className="text-white whitespace-pre-wrap"
-																						style={{
-																								...getContentStyles(), // Reuse your settings (font, size, etc)
-																								userSelect: 'none',
-																								display: 'block' // Ensure it behaves like a block
-																						}}
-																						onContextMenu={(e) => e.preventDefault()}
-																				>
-																						{chapterData.chapter.content}
-																				</div>
-																		)}
-																</div>
-                            )}
-														
-														{/* NEW: Buy Ebook Banner at bottom of chapter */}
-                        {bookLink && (
-                            <div className="mt-8 mb-2">
-                                <a 
-                                    href={bookLink} 
-                                    target="_blank" 
-                                    rel="noopener noreferrer" 
-                                    className="btn btn-outline btn-warning glass-shimmer-effect w-full font-bold  flex flex-col sm:flex-row gap-2 h-auto py-3"
-                                >
-																		<GrDownload className="text-lg font-bold" /> 
-                                    <span> Tired of waiting?</span> 
-                                    <span>Buy the Complete Ebook Now!</span>
-                                </a>
-                            </div>
-                        )}
-
-                            <div className="flex justify-between mt-4">
-                                <button
-                                    className="btn btn-outline btn-info"
-                                    onClick={() => handleNavigation('prev')}
-                                    disabled={currentChapterIndex <= 0}
-                                >
-																	<RiArrowLeftSLine className="text-xl"/>
-                                    Previous Chapter
-                                </button>
-                                <button
-                                    className="btn btn-outline btn-info"
-                                    onClick={() => handleNavigation('next')}
-                                    disabled={currentChapterIndex >= bookChapters.length - 1}
-                                >
-                                    Next Chapter
-																	<RiArrowRightSLine className="text-xl"/>
-                                </button>
-                            </div>
-                        </div>
-                    ) : null}
-                </div>
+      {/* Reading settings: bottom sheet on phones, side drawer on larger screens */}
+      {isSettingsOpen && (
+        <>
+          <div className="fixed inset-0 z-40 bg-black/60" onClick={() => setIsSettingsOpen(false)} />
+          <aside
+            role="dialog"
+            aria-label="Reading settings"
+            className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85vh] flex-col rounded-t-3xl border border-base-content/10 bg-base-100 shadow-2xl sm:inset-y-0 sm:left-auto sm:right-0 sm:max-h-none sm:w-96 sm:rounded-none sm:rounded-l-3xl"
+          >
+            <div className="flex items-center justify-between border-b border-base-content/10 p-4">
+              <h2 className="font-erica text-xl tracking-wide text-gold">Reading settings</h2>
+              <button type="button" onClick={() => setIsSettingsOpen(false)} className="btn btn-circle btn-ghost btn-sm" aria-label="Close settings">
+                <RiCloseLine className="text-xl" />
+              </button>
             </div>
-						
-						{/* Purchase Confirmation Modal */}
-						<dialog id="purchase-chapter-modal" className="modal">
-                <form method="dialog" className="modal-box max-w-lg w-full-base-300">
-                    <h3 className="font-bold text-xl text-[#E4883E]">Confirm Purchase</h3>
-                    <p className="py-2 text-gray-400 text-sm">
-											Are you sure you want to purchase this chapter for <GiTwoCoins className="inline-block text-[#E4883E]" /> {chapterData?.chapter?.coinCost}  ?
-										</p>
-                
-                    <div className="modal-action gap-4">
-                        <button
-                            className="btn btn-outline btn-info"
-                            onClick={handleUnlockChapter}
-                            aria-label="Confirm purchase"
-														disabled={unlockLoading}
-                        >
-														{unlockLoading && <span className="loading loading-spinner"></span>}
-                            Purchase
-                        </button>
-												
-                        <button
-                            className="btn btn-outline"
-                            onClick={() => document.getElementById('purchase-chapter-modal').close()}
-                            aria-label="Cancel purchase"
-														disabled={unlockLoading}
-                        >
-                            Cancel
-                        </button>
-                    </div>
-                </form>
-            </dialog>
-				</main>
-    );
+
+            <div className="flex-1 space-y-6 overflow-y-auto p-5">
+              {/* Font */}
+              <div>
+                <p className="mb-2 text-sm font-semibold">Font</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {FONT_OPTIONS.map((font) => (
+                    <button
+                      key={font.value}
+                      type="button"
+                      onClick={() => updateSetting("fontFamily", font.value)}
+                      aria-pressed={readingSettings.fontFamily === font.value}
+                      className={`rounded-xl border py-2 text-sm font-semibold transition-colors ${
+                        readingSettings.fontFamily === font.value
+                          ? "border-gold bg-gold/15 text-gold"
+                          : "border-base-content/15 text-base-content/60 hover:border-gold/50"
+                      }`}
+                    >
+                      {font.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Sliders */}
+              {SLIDERS.map((slider) => (
+                <div key={slider.key}>
+                  <div className="mb-2 flex items-center justify-between">
+                    <label htmlFor={slider.key} className="text-sm font-semibold">{slider.label}</label>
+                    <span className="text-sm tabular-nums text-gold">{readingSettings[slider.key]}{slider.unit}</span>
+                  </div>
+                  <input
+                    id={slider.key}
+                    type="range"
+                    min={slider.min}
+                    max={slider.max}
+                    step={slider.step}
+                    value={readingSettings[slider.key]}
+                    onChange={(e) => updateSetting(slider.key, parseFloat(e.target.value))}
+                    className="range range-warning range-sm w-full"
+                  />
+                </div>
+              ))}
+
+              {/* Alignment */}
+              <div>
+                <p className="mb-2 text-sm font-semibold">Alignment</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {ALIGN_OPTIONS.map((align) => (
+                    <button
+                      key={align}
+                      type="button"
+                      onClick={() => updateSetting("textAlignment", align)}
+                      aria-pressed={readingSettings.textAlignment === align}
+                      className={`rounded-xl border py-2 text-sm font-semibold transition-colors ${
+                        readingSettings.textAlignment === align
+                          ? "border-gold bg-gold/15 text-gold"
+                          : "border-base-content/15 text-base-content/60 hover:border-gold/50"
+                      }`}
+                    >
+                      {startCase(align)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Background */}
+              <label className="flex cursor-pointer items-center justify-between gap-4">
+                <span>
+                  <span className="block text-sm font-semibold">Striped background</span>
+                  <span className="block text-xs text-base-content/50">Gradient behind the text</span>
+                </span>
+                <input
+                  type="checkbox"
+                  className="toggle toggle-warning"
+                  checked={readingSettings.backgroundGradient}
+                  onChange={(e) => updateSetting("backgroundGradient", e.target.checked)}
+                />
+              </label>
+            </div>
+
+            <div className="border-t border-base-content/10 p-4">
+              <button type="button" className="btn btn-ghost btn-sm w-full rounded-full" onClick={() => setReadingSettings(DEFAULT_SETTINGS)}>
+                Reset to defaults
+              </button>
+            </div>
+          </aside>
+        </>
+      )}
+
+      {/* Unlock confirmation: bottom sheet on phones. Stays open (with a spinner) until the chapter loads. */}
+      <dialog
+        ref={unlockModal}
+        className="modal modal-bottom sm:modal-middle"
+        onCancel={(e) => unlockLoading && e.preventDefault()}
+      >
+        <div className="modal-box rounded-t-3xl sm:rounded-3xl">
+          <h3 className="font-erica text-xl tracking-wide text-gold">Unlock this chapter?</h3>
+          <p className="py-3 text-base-content/70">
+            This costs{" "}
+            <span className="inline-flex items-center gap-1 font-bold text-gold">
+              <GiTwoCoins /> {chapter?.coinCost}
+            </span>{" "}
+            coins.
+          </p>
+          <div className="modal-action">
+            <button type="button" className="btn btn-ghost rounded-full" onClick={() => unlockModal.current?.close()} disabled={unlockLoading}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn min-w-32 rounded-full border-none bg-gold text-black hover:bg-gold/90"
+              onClick={handleUnlockChapter}
+              disabled={unlockLoading}
+            >
+              {unlockLoading ? <span className="loading loading-spinner loading-sm" /> : "Unlock"}
+            </button>
+          </div>
+        </div>
+        {!unlockLoading && (
+          <form method="dialog" className="modal-backdrop">
+            <button aria-label="Close">close</button>
+          </form>
+        )}
+      </dialog>
+    </main>
+  );
 }
 
 export default BookReader;
