@@ -1,22 +1,20 @@
-import { useState, useEffect, useRef  } from "react";
+import { useState, useEffect, useRef } from "react";
+import PropTypes from "prop-types";
 import { useForm, Controller } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
 import * as yup from "yup";
-import { Select } from "antd";
 import api from "../../api/axios";
-import { capitalize } from 'lodash';
-import { useNavigate, useParams } from "react-router-dom";
+import { capitalize } from "lodash";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { FiUpload } from "react-icons/fi";
+import { FaArrowLeft } from "react-icons/fa";
 import { useAuth } from "../../context/AuthContext";
 import { getCountryFlagCode } from "../../helperFunction";
-import "antd/dist/reset.css";
-
-const { Option } = Select;
 
 const ALL_TAGS = [
-  'Action', 'Adventure', 'Comedy', 'Drama', 'Romance', 'Sci-fi',
-  'Horror', 'Thriller', 'Revenge', 'Female Protagonist', 'Fantasy',
-  'Male Protagonist', 'Historical', 'Mystery', 'Supernatural', 'Mature'
+  "Action", "Adventure", "Comedy", "Drama", "Romance", "Sci-fi",
+  "Horror", "Thriller", "Revenge", "Female Protagonist", "Fantasy",
+  "Male Protagonist", "Historical", "Mystery", "Supernatural", "Mature",
 ];
 
 const bookSchema = yup.object().shape({
@@ -26,29 +24,142 @@ const bookSchema = yup.object().shape({
   category: yup.string().required("Category is required"),
   country: yup.string().required("Country is required"),
   tags: yup.string().required("Tags are required"),
-	buyMeACoffeeLink: yup.string().url("Must be a valid URL").nullable(),
+  buyMeACoffeeLink: yup.string().url("Must be a valid URL").nullable(),
   status: yup.string().required("Status is required"),
   bookImage: yup
     .mixed()
     .nullable()
-    .test("fileType", "Only image files (JPEG, PNG, GIF, WebP) are allowed", 
+    .test("fileType", "Only image files (JPEG, PNG, GIF, WebP) are allowed",
       (value) => !value || !value[0] || ["image/jpeg", "image/png", "image/gif", "image/webp"].includes(value[0].type))
-    .test("fileSize", "File size must be less than 3MB", 
+    .test("fileSize", "File size must be less than 3MB",
       (value) => !value || !value[0] || value[0].size <= 3000000),
 });
+
+const inputClass = "input input-bordered w-full rounded-xl focus:border-gold focus:outline-none";
+const selectClass = "select select-bordered w-full rounded-xl focus:border-gold focus:outline-none";
+const cardClass = "rounded-3xl border border-base-content/10 bg-base-200 p-5 md:p-6";
+
+function Field({ label, htmlFor, error, hint, children }) {
+  return (
+    <div className="form-control w-full">
+      <label htmlFor={htmlFor} className="mb-1.5 text-sm font-semibold">{label}</label>
+      {children}
+      {hint && !error && <p className="mt-1 text-xs text-base-content/50">{hint}</p>}
+      {error && <p role="alert" className="mt-1 text-xs text-error">{error}</p>}
+    </div>
+  );
+}
+
+Field.propTypes = {
+  label: PropTypes.node,
+  htmlFor: PropTypes.string,
+  error: PropTypes.string,
+  hint: PropTypes.node,
+  children: PropTypes.node,
+};
+
+// Two-option switch, e.g. Ongoing / Completed
+function Segmented({ value, onChange, options }) {
+  return (
+    <div className="join w-full">
+      {options.map((opt) => (
+        <button
+          key={String(opt.value)}
+          type="button"
+          onClick={() => onChange(opt.value)}
+          aria-pressed={value === opt.value}
+          className={`btn join-item flex-1 ${value === opt.value ? `${opt.activeClass} border-transparent` : "btn-ghost border-base-content/20"}`}
+        >
+          {opt.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+Segmented.propTypes = {
+  value: PropTypes.any,
+  onChange: PropTypes.func.isRequired,
+  options: PropTypes.arrayOf(
+    PropTypes.shape({
+      value: PropTypes.any,
+      label: PropTypes.node,
+      activeClass: PropTypes.string,
+    })
+  ).isRequired,
+};
+
+// Tag chips: tap to toggle, or type your own and press Enter
+function TagPicker({ value, onChange }) {
+  const [draft, setDraft] = useState("");
+  const selected = value ? value.split(",").map((t) => t.trim()).filter(Boolean) : [];
+  const custom = selected.filter((t) => !ALL_TAGS.some((a) => a.toLowerCase() === t.toLowerCase()));
+  const options = [...ALL_TAGS, ...custom];
+
+  const isSelected = (tag) => selected.some((t) => t.toLowerCase() === tag.toLowerCase());
+  const toggle = (tag) =>
+    onChange((isSelected(tag) ? selected.filter((t) => t.toLowerCase() !== tag.toLowerCase()) : [...selected, tag]).join(","));
+
+  const addDraft = () => {
+    const tag = draft.trim().replace(/,/g, "");
+    if (tag && !isSelected(tag)) onChange([...selected, tag].join(","));
+    setDraft("");
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        {options.map((tag) => (
+          <button
+            key={tag}
+            type="button"
+            onClick={() => toggle(tag)}
+            aria-pressed={isSelected(tag)}
+            className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+              isSelected(tag)
+                ? "border-gold bg-gold text-black"
+                : "border-base-content/20 text-base-content/70 hover:border-gold/60 hover:text-gold"
+            }`}
+          >
+            {tag}
+          </button>
+        ))}
+      </div>
+      <input
+        type="text"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === ",") {
+            e.preventDefault();
+            addDraft();
+          }
+        }}
+        onBlur={addDraft}
+        placeholder="Add a custom tag and press Enter"
+        className="input input-bordered input-sm w-full rounded-full focus:border-gold focus:outline-none sm:max-w-xs"
+      />
+    </div>
+  );
+}
+
+TagPicker.propTypes = {
+  value: PropTypes.string,
+  onChange: PropTypes.func.isRequired,
+};
 
 function EditBook() {
   const { auth } = useAuth();
   const { bookId } = useParams();
   const navigate = useNavigate();
-	const prevObjectUrlRef = useRef(null);
+  const prevObjectUrlRef = useRef(null);
 
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
   const [loading, setLoading] = useState(false);
   const [fetchLoading, setFetchLoading] = useState(true);
   const [previewUrl, setPreviewUrl] = useState(null);
-  const [initialBookData, setInitialBookData] = useState(null); // Store initial book data
+  const [initialBookData, setInitialBookData] = useState(null);
   const [realBookId, setRealBookId] = useState(null);
 
   const { register, handleSubmit, control, setValue, formState: { errors, isDirty }, watch } = useForm({
@@ -62,17 +173,18 @@ function EditBook() {
       tags: "Action",
       status: "ongoing",
       isPublished: true,
-			buyMeACoffeeLink: "",
+      buyMeACoffeeLink: "",
       bookImage: null,
     },
   });
 
-  const { onChange: bookImageOnChange, ...bookImageProps } = register("bookImage"); // Extract and rename for clarity
-  const bookImage = watch("bookImage"); // Watch bookImage field for changes
-  const currentStatus = watch("status"); // Watch status for toggle
-  const currentCountry = watch("country"); // Watch country for flag display
+  const { onChange: bookImageOnChange, ...bookImageProps } = register("bookImage");
+  const bookImage = watch("bookImage");
+  const currentStatus = watch("status");
+  const currentCountry = watch("country");
   const currentIsPublished = watch("isPublished");
-
+  const currentTitle = watch("title");
+  const descriptionLength = (watch("description") || "").length;
 
   // Fetch book data
   useEffect(() => {
@@ -82,7 +194,6 @@ function EditBook() {
         const response = await api.get(`/books/${bookId}`);
         const book = response.data.data;
 
-        // --- NEW: Save the real ID ---
         setRealBookId(book._id);
 
         setValue("title", book.title);
@@ -93,10 +204,9 @@ function EditBook() {
         setValue("tags", book.tags.join(","));
         setValue("status", book.status);
         setValue("isPublished", book.isPublished);
-				setValue("buyMeACoffeeLink", book.buyMeACoffeeLink || "");
-        // show existing image
+        setValue("buyMeACoffeeLink", book.buyMeACoffeeLink || "");
         setPreviewUrl(book.bookImage || null);
-        
+
         setInitialBookData({
           title: book.title,
           author: book.author,
@@ -106,7 +216,7 @@ function EditBook() {
           tags: book.tags.join(","),
           status: book.status,
           isPublished: book.isPublished ?? true,
-					buyMeACoffeeLink: book.buyMeACoffeeLink || "",
+          buyMeACoffeeLink: book.buyMeACoffeeLink || "",
           bookImage: book.bookImage || null,
         });
 
@@ -117,7 +227,7 @@ function EditBook() {
       }
     };
     fetchBook();
-		// cleanup of any created object URL on unmount
+    // Revoke any created object URL on unmount
     return () => {
       if (prevObjectUrlRef.current) {
         URL.revokeObjectURL(prevObjectUrlRef.current);
@@ -126,18 +236,11 @@ function EditBook() {
     };
   }, [bookId, setValue]);
 
-  // Release previously created object URL, set new preview
+  // Release the previous object URL, then show the new preview
   const handleLocalFileSelect = (files) => {
     if (!files || files.length === 0) return;
-
-    const file = files[0];
-
-    // revoke previous
-    if (prevObjectUrlRef.current) {
-      URL.revokeObjectURL(prevObjectUrlRef.current);
-    }
-
-    const objectUrl = URL.createObjectURL(file);
+    if (prevObjectUrlRef.current) URL.revokeObjectURL(prevObjectUrlRef.current);
+    const objectUrl = URL.createObjectURL(files[0]);
     prevObjectUrlRef.current = objectUrl;
     setPreviewUrl(objectUrl);
   };
@@ -153,23 +256,12 @@ function EditBook() {
     }
   }, [error, success]);
 
-  // Determine if the form has changes
-  const hasImageChange = () => {
-    if (!initialBookData) return false;
-    if (bookImage && bookImage.length > 0) return true; // New image uploaded
-    return false;
-  };
-
-  const isFormChanged = isDirty || hasImageChange();
-
-  const handleStatusToggle = (e) => {
-    const newStatus = e.target.checked ? "completed" : "ongoing";
-    setValue("status", newStatus, { shouldDirty: true });
-  };
+  const hasNewImage = Boolean(initialBookData) && Boolean(bookImage) && bookImage.length > 0;
+  const isFormChanged = isDirty || hasNewImage;
 
   const onSubmit = async (data) => {
     setLoading(true);
-		const formData = new FormData(); // ⬅️ create fresh instance here
+    const formData = new FormData();
 
     formData.append("title", data.title);
     formData.append("author", data.author);
@@ -178,53 +270,44 @@ function EditBook() {
     formData.append("country", data.country);
 
     if (data.tags) {
-		// backend expects stringified array in your code
-    const tagsArray = [...new Set(data.tags.split(",").map(tag => tag.trim()).filter(tag => tag))];
-    formData.append("tags", JSON.stringify(tagsArray))
-		};
+      // Backend expects a stringified array
+      const tagsArray = [...new Set(data.tags.split(",").map((tag) => tag.trim()).filter((tag) => tag))];
+      formData.append("tags", JSON.stringify(tagsArray));
+    }
 
     formData.append("status", data.status);
     formData.append("isPublished", data.isPublished);
-		// Append link (even if empty, to allow deletion)
+    // Append link even if empty, so it can be cleared
     if (data.buyMeACoffeeLink !== undefined) {
       formData.append("buyMeACoffeeLink", data.buyMeACoffeeLink);
     }
 
-		// Append file only if user selected a new one
-		if (data.bookImage && data.bookImage.length > 0) {
-			formData.append("bookImage", data.bookImage[0]);
-		}
+    // Append file only if a new one was selected
+    if (data.bookImage && data.bookImage.length > 0) {
+      formData.append("bookImage", data.bookImage[0]);
+    }
 
     try {
-			// IMPORTANT: DO NOT set Content-Type header manually. Let the browser set boundary.
-      const response = await api.put(
-        // --- CHANGED: Use realBookId here instead of the URL param ---
-        `/admin/books/${realBookId || bookId}`,
-        formData,
-        {
-          headers: {
-            // "Content-Type": "multipart/form-data",
-            "Authorization": `Bearer ${auth?.token}`,
-          },
-        }
-      );
+      // Don't set Content-Type manually: the browser adds the multipart boundary
+      const response = await api.put(`/admin/books/${realBookId || bookId}`, formData, {
+        headers: { Authorization: `Bearer ${auth?.token}` },
+      });
       setSuccess("Book updated 🤘🏼");
       setError(null);
 
-			// Reload form values with updated book (instead of reset)
-			const updated = response.data.data;
-			setValue("title", updated.title);
-			setValue("author", updated.author);
-			setValue("description", updated.description);
-			setValue("category", updated.category);
+      // Reload form values from the saved book
+      const updated = response.data.data;
+      setValue("title", updated.title);
+      setValue("author", updated.author);
+      setValue("description", updated.description);
+      setValue("category", updated.category);
       setValue("country", updated.country || "");
-			setValue("tags", updated.tags.join(","));
-			setValue("status", updated.status);
+      setValue("tags", updated.tags.join(","));
+      setValue("status", updated.status);
       setValue("isPublished", updated.isPublished ?? true);
-			setValue("buyMeACoffeeLink", updated.buyMeACoffeeLink || "");
+      setValue("buyMeACoffeeLink", updated.buyMeACoffeeLink || "");
 
-			// Show the new image if updated  (or null if removed)
-			setPreviewUrl(updated.bookImage || null);
+      setPreviewUrl(updated.bookImage || null);
 
       setInitialBookData({
         title: updated.title,
@@ -236,12 +319,11 @@ function EditBook() {
         status: updated.status,
         isPublished: updated.isPublished ?? true,
         bookImage: updated.bookImage || null,
-				// Update setInitialBookData payload too
-				buyMeACoffeeLink: updated.buyMeACoffeeLink || "",
+        buyMeACoffeeLink: updated.buyMeACoffeeLink || "",
       });
 
-			// Redirect after a short delay
-			setTimeout(() => navigate(`/admin/books/${updated.slug || updated._id}`), 3000);
+      // Redirect after a short delay
+      setTimeout(() => navigate(`/admin/books/${updated.slug || updated._id}`), 3000);
     } catch (err) {
       setError(err.response?.data?.error || "Failed to update book.");
       setSuccess(null);
@@ -251,146 +333,76 @@ function EditBook() {
   };
 
   return (
-    <div className="main-container p-4">
+    <div className="p-4 md:p-6">
+      {/* Toasts */}
       {(success || error) && (
-        <div className="fixed left-[47%] top-4 -translate-x-1/2 z-50 animate__animated animate__fadeInDown">
+        <div className="toast toast-top toast-center z-50 animate__animated animate__fadeInDown">
           {error && (
-            <div role="alert" className="alert alert-error w-auto max-w-[90vw]">
-                <svg
-                    className="h-6 w-6 shrink-0 stroke-current"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                >
-                    <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="2"
-                        d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"
-                    />
-                </svg>
-                <span>{error}</span>
+            <div role="alert" className="alert alert-error shadow-lg">
+              <span>{error}</span>
             </div>
           )}
           {success && (
-              <div role="alert" className="alert alert-info w-auto max-w-[90vw]">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="h-6 w-6 shrink-0 stroke-current"
-                  fill="none"
-                  viewBox="0 0 24 24">
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                  <span>{success}</span>
+            <div role="status" className="alert alert-success shadow-lg">
+              <span>{success}</span>
             </div>
           )}
         </div>
       )}
 
-      <h2 className="text-2xl font-bold mb-4 text-[#E4883E]">Edit Book</h2>
+      {/* Header */}
+      <header className="mb-6">
+        <Link to={`/admin/books/${bookId}`} className="mb-3 inline-flex items-center gap-2 text-sm text-base-content/60 transition-colors hover:text-gold">
+          <FaArrowLeft className="text-xs" /> Back to book
+        </Link>
+        <h1 className="font-erica text-3xl tracking-wide text-gold md:text-4xl">Edit book</h1>
+        {!fetchLoading && currentTitle && <p className="mt-1 line-clamp-1 text-sm text-base-content/60">{currentTitle}</p>}
+      </header>
+
       {fetchLoading ? (
-      <div className="space-y-6">
-          {/* Image and Fields Side by Side */}
-          <div className="grid grid-cols-3 gap-6">
-            {/* Image Column - 1 column */}
-            <div>
-              <div className="skeleton h-4 w-16 mb-1"></div>
-              <div className="skeleton aspect-[3/4] rounded-xl"></div>
-            </div>
-            {/* Form Fields Column - 2 columns */}
-            <div className="col-span-2 space-y-2">
-              {/* Title */}
-              <div>
-                <div className="skeleton h-4 w-16 mb-1"></div>
-                <div className="skeleton h-10 w-full rounded-xl"></div>
-              </div>
-              {/* Author and Category (2-column grid) */}
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <div className="skeleton h-4 w-16 mb-1"></div>
-                  <div className="skeleton h-10 w-full rounded-xl"></div>
-                </div>
-                <div>
-                  <div className="skeleton h-4 w-16 mb-1"></div>
-                  <div className="skeleton h-10 w-full rounded-xl"></div>
-                </div>
-              </div>
-              {/* Country and Status (2-column grid) */}
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <div className="skeleton h-4 w-16 mb-1"></div>
-                  <div className="skeleton h-10 w-full rounded-xl"></div>
-                </div>
-                <div>
-                  <div className="skeleton h-4 w-16 mb-1"></div>
-                  <div className="skeleton h-10 w-full rounded-xl"></div>
-                </div>
-              </div>
-              {/* Tags */}
-              <div>
-                <div className="skeleton h-4 w-16 mb-1"></div>
-                <div className="skeleton h-10 w-full rounded-xl"></div>
-              </div>
-              {/* Description */}
-              <div>
-                <div className="skeleton h-4 w-16 mb-1"></div>
-                <div className="skeleton h-40 w-full rounded-xl"></div>
-              </div>
-            </div>
-          </div>
-          {/* Button Row */}
-          <div className="flex justify-center">
-            <div className="skeleton h-10 w-1/2 rounded-xl"></div>
+        <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
+          <div className="skeleton mx-auto aspect-[3/4] w-56 rounded-3xl lg:w-full" />
+          <div className="space-y-6">
+            <div className="skeleton h-48 w-full rounded-3xl" />
+            <div className="skeleton h-56 w-full rounded-3xl" />
+            <div className="skeleton h-56 w-full rounded-3xl" />
           </div>
         </div>
       ) : (
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">    
-        {/* Main Content: Image and Fields Side by Side */}
-        <div className="grid grid-cols-3 gap-6">
-          {/* Image Column - Takes 1 column */}
-          <div className="">
-            <label htmlFor="bookImage" className="block mb-1 font-semibold text-white text-sm">Book Image</label>
-            <div className="relative aspect-[3/4] sm:aspect-[2/2.5] md:aspect-[3/4] rounded-xl shadow-xl group overflow-hidden">
-              <img
-                src={previewUrl || "https://via.placeholder.com/120"}
-                alt="Book preview"
-                className="object-cover w-full h-full transform transition-transform duration-300 ease-in-out group-hover:scale-105"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-transparent to-transparent bg-opacity-100"></div>
-                
-               {/* Status Badge */}
-              <div className={`absolute top-2 left-2 text-white text-sm font-medium rounded-full px-2 py-1 ${currentStatus === 'ongoing' ? 'bg-yellow-500' : 'bg-green-500'}`}>
-                {capitalize(currentStatus)}
-              </div>
+        <form onSubmit={handleSubmit(onSubmit)} noValidate>
+          <div className="grid gap-6 lg:grid-cols-[18rem_1fr] lg:items-start">
+            {/* Cover */}
+            <div className="lg:sticky lg:top-6">
+              <div className={cardClass}>
+                <p className="mb-3 text-sm font-semibold">Cover</p>
+                <div className="group relative mx-auto aspect-[3/4] w-56 overflow-hidden rounded-2xl bg-base-300 shadow-xl lg:w-full">
+                  {previewUrl ? (
+                    <img src={previewUrl} alt="Book cover preview" className="h-full w-full object-cover" />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center text-sm text-base-content/40">No cover</div>
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/20" />
 
-              {/* Top-Right: Admin Only Visibility Badge */}
-                {currentIsPublished === false && (
-                  <div className="absolute top-2 right-2 flex items-center gap-1 bg-blue-600/95 text-white text-xs font-bold rounded-full px-2.5 py-1 shadow-md border border-blue-400/50">
-                    <span>Admin Only</span>
-                  </div>
-                )}
+                  <span className={`absolute left-2 top-2 rounded-full px-2.5 py-1 text-xs font-bold text-black ${currentStatus === "ongoing" ? "bg-warning" : "bg-success"}`}>
+                    {capitalize(currentStatus)}
+                  </span>
 
-              {/* Country Flag */}
-              {currentCountry && (
-                <div className="absolute bottom-3 left-4">
-                  <div className="w-8 h-8 shadow-sm">
+                  {currentIsPublished === false && (
+                    <span className="absolute right-2 top-2 rounded-full bg-info px-2.5 py-1 text-xs font-bold text-info-content">Admin only</span>
+                  )}
+
+                  {currentCountry && (
                     <img
                       src={`https://hatscripts.github.io/circle-flags/flags/${getCountryFlagCode(currentCountry)}.svg`}
                       alt={`${currentCountry} flag`}
-                      className="w-full h-full object-cover"
+                      className="absolute bottom-2 left-2 h-8 w-8 rounded-full shadow"
                       onError={(e) => {
-                        e.target.src = 'https://hatscripts.github.io/circle-flags/flags/un.svg';
+                        e.currentTarget.src = "https://hatscripts.github.io/circle-flags/flags/un.svg";
                       }}
                     />
-                  </div>
+                  )}
                 </div>
-              )}
 
-              {/* Upload Button */}
-              <div className="absolute bottom-2 left-1/2 transform -translate-x-1/2 flex justify-between items-center gap-2 bg-cyan-800/80 p-4 h-5 rounded-full">
                 <input
                   type="file"
                   {...bookImageProps}
@@ -398,7 +410,7 @@ function EditBook() {
                   id="bookImage"
                   accept="image/*"
                   onChange={(e) => {
-                    bookImageOnChange(e); // Call RHF's onChange first
+                    bookImageOnChange(e); // let react-hook-form track it first
                     const files = e.target.files;
                     if (files && files.length > 0) handleLocalFileSelect(files);
                   }}
@@ -406,169 +418,126 @@ function EditBook() {
                 <button
                   type="button"
                   onClick={() => document.getElementById("bookImage").click()}
-                  className="text-white text-sm hover:text-[#E4883E]"
+                  className="btn btn-outline btn-sm mt-4 w-full gap-2 rounded-full"
                   aria-label="Upload new book image"
                 >
-                  <FiUpload />
+                  <FiUpload /> {hasNewImage ? "Choose another" : "Change cover"}
                 </button>
-              
-              </div>
-            </div>
-            <p className="text-white text-sm mt-1">Max size 3MB</p>
-            {errors.bookImage && <p className="text-red-500">{errors.bookImage.message}</p>}
-          </div>
-
-          {/* Form Fields Column - Takes 2 columns */}
-          <div className="col-span-2 space-y-2">
-          <div>
-            <label htmlFor="title" className="block mb-1 font-semibold text-white text-sm">Title</label>
-            <input
-              type="text"
-              {...register("title")}
-              className="w-full p-2 rounded-xl text-white outline-none focus:outline-[#E4883E] bg-[#090a0b]"
-            />
-            {errors.title && <p className="text-red-500">{errors.title.message}</p>}
-          </div>
-          
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label htmlFor="author" className="block mb-1 font-semibold text-white text-sm">Author</label>
-              <input
-                type="text"
-                {...register("author")}
-                className="w-full py-2 px-2 rounded-xl text-white outline-none focus:outline-[#E4883E] bg-[#090a0b]"
-              />
-              {errors.author && <p className="text-red-500">{errors.author.message}</p>}
-            </div>
-            
-            <div>
-              <label htmlFor="category" className="block mb-1 font-semibold text-white text-sm">Category</label>
-              <select {...register("category")} className="w-full p-2 rounded-xl text-white outline-none focus:outline-[#E4883E] bg-[#090a0b]">
-                <option value="">Select category</option>
-                <option value="BL">BL</option>
-                <option value="GL">GL</option>
-                <option value="BG">BG</option>
-                <option value="No CP">No CP</option>
-              </select>
-              {errors.category && <p className="text-red-500">{errors.category.message}</p>}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label htmlFor="country" className="block mb-1 font-semibold text-white text-sm">Country</label>
-              <select {...register("country")} className="w-full p-2 rounded-xl text-white outline-none focus:outline-[#E4883E] bg-[#090a0b]">
-                <option value="">Select country</option>
-                <option value="Chinese">Chinese</option>
-                <option value="Japanese">Japanese</option>
-                <option value="South Korean">South Korean</option>
-              </select>
-              {errors.country && <p className="text-red-500">{errors.country.message}</p>}
-            </div>
-            
-            <div>
-              <label htmlFor="status" className="block mb-1 font-semibold text-white text-sm">Status</label>
-              <div className="flex items-center gap-3 p-2">
-                <span className={`text-base ${currentStatus === 'ongoing' ? 'text-yellow-400' : 'text-gray-400'}`}>
-                  Ongoing
-                </span>
-                <input
-                  type="checkbox"
-                  checked={currentStatus === 'completed'}
-                  onChange={handleStatusToggle}
-                  className={`toggle ${currentStatus === 'completed' ? 'toggle-success' : 'toggle-warning'}`}
-                />
-                <span className={`text-base ${currentStatus === 'completed' ? 'text-green-400' : 'text-gray-400'}`}>
-                  Completed
-                </span>
-              </div>
-              {errors.status && <p className="text-red-500">{errors.status.message}</p>}
-            </div>
-          </div>
-
-					<div className="grid grid-cols-2 gap-2 items-center">
-            <div>
-                <label htmlFor="buyMeACoffeeLink" className="block mb-1 font-semibold text-white text-sm">Link To The Complete Ebook</label>
-                <input
-                  type="url"
-                  placeholder="https://buymeacoffee.com/..."
-                  {...register("buyMeACoffeeLink")}
-                  className="w-full p-2 rounded-xl text-white outline-none focus:outline-[#E4883E] bg-[#090a0b]"
-                />
-                {errors.buyMeACoffeeLink && <p className="text-red-500">{errors.buyMeACoffeeLink.message}</p>}
-            </div>
-
-            <div>
-              <label className="block mb-1 font-semibold text-white text-sm">Visibility</label>
-              <div className="flex items-center gap-3 p-2">
-                <span className={`text-base ${!currentIsPublished ? 'text-red-400 font-semibold' : 'text-gray-400'}`}>
-                  Admin Only
-                </span>
-                <input
-                  type="checkbox"
-                  {...register("isPublished")}
-                  className={`toggle ${currentIsPublished ? 'toggle-info' : 'toggle-error'}`}
-                />
-                <span className={`text-base ${currentIsPublished ? 'text-cyan-400 font-semibold' : 'text-gray-400'}`}>
-                  Public
-                </span>
+                <p className="mt-2 text-center text-xs text-base-content/50">
+                  {hasNewImage ? "New cover selected. Save to apply." : "JPG, PNG, GIF or WebP · max 3MB"}
+                </p>
+                {errors.bookImage && <p role="alert" className="mt-1 text-center text-xs text-error">{errors.bookImage.message}</p>}
               </div>
             </div>
 
-          </div>
-          
-          <div>
-            <label htmlFor="tags" className="block mb-1 font-semibold text-white text-sm">Tags</label>
-            <Controller
-              name="tags"
-              control={control}
-              render={({ field }) => (
-                <Select
-                  mode="tags"
-                  style={{ width: "100%" }}
-                  className="w-full p-2 rounded-xl text-white outline-none focus:outline-[#E4883E] bg-[#090a0b]"
-                  placeholder="Select or type tags…"
-                  onChange={(value) => {
-                    const tagsString = value.join(",");
-                    field.onChange(tagsString);
-                    setValue("tags", tagsString);
-                  }}
-                  value={field.value?.split(",") ?? []}
+            {/* Fields */}
+            <div className="space-y-6">
+              <section className={`${cardClass} space-y-4`}>
+                <h2 className="font-bold">Basics</h2>
+                <Field label="Title" htmlFor="title" error={errors.title?.message}>
+                  <input id="title" type="text" {...register("title")} className={inputClass} />
+                </Field>
+                <Field label="Author" htmlFor="author" error={errors.author?.message}>
+                  <input id="author" type="text" {...register("author")} className={inputClass} />
+                </Field>
+                <Field
+                  label="Description"
+                  htmlFor="description"
+                  error={errors.description?.message}
+                  hint={`${descriptionLength.toLocaleString()} / 6,000`}
                 >
-                  {ALL_TAGS.map((tag) => (
-                    <Option key={tag} value={tag}>{tag}</Option>
-                  ))}
-                </Select>
-              )}
-            />
-            {errors.tags && <p className="text-red-500">{errors.tags.message}</p>}
+                  <textarea id="description" {...register("description")} className="textarea textarea-bordered h-44 w-full rounded-xl leading-relaxed focus:border-gold focus:outline-none" />
+                </Field>
+              </section>
+
+              <section className={`${cardClass} space-y-4`}>
+                <h2 className="font-bold">Classification</h2>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Category" htmlFor="category" error={errors.category?.message}>
+                    <select id="category" {...register("category")} className={selectClass}>
+                      <option value="">Select category</option>
+                      <option value="BL">BL</option>
+                      <option value="GL">GL</option>
+                      <option value="BG">BG</option>
+                      <option value="No CP">No CP</option>
+                    </select>
+                  </Field>
+                  <Field label="Country" htmlFor="country" error={errors.country?.message}>
+                    <select id="country" {...register("country")} className={selectClass}>
+                      <option value="">Select country</option>
+                      <option value="Chinese">Chinese</option>
+                      <option value="Japanese">Japanese</option>
+                      <option value="South Korean">South Korean</option>
+                    </select>
+                  </Field>
+                </div>
+
+                <Field label="Tags" htmlFor="tags" error={errors.tags?.message}>
+                  <Controller
+                    name="tags"
+                    control={control}
+                    render={({ field }) => <TagPicker value={field.value} onChange={field.onChange} />}
+                  />
+                </Field>
+              </section>
+
+              <section className={`${cardClass} space-y-4`}>
+                <h2 className="font-bold">Publishing</h2>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Status" error={errors.status?.message}>
+                    <Segmented
+                      value={currentStatus}
+                      onChange={(v) => setValue("status", v, { shouldDirty: true })}
+                      options={[
+                        { value: "ongoing", label: "Ongoing", activeClass: "btn-warning" },
+                        { value: "completed", label: "Completed", activeClass: "btn-success" },
+                      ]}
+                    />
+                  </Field>
+                  <Field label="Visibility">
+                    <Segmented
+                      value={currentIsPublished}
+                      onChange={(v) => setValue("isPublished", v, { shouldDirty: true })}
+                      options={[
+                        { value: true, label: "Public", activeClass: "btn-info" },
+                        { value: false, label: "Admin only", activeClass: "btn-error" },
+                      ]}
+                    />
+                  </Field>
+                </div>
+
+                <Field label="Link to the complete ebook" htmlFor="buyMeACoffeeLink" error={errors.buyMeACoffeeLink?.message} hint="Optional. Leave empty to remove the link.">
+                  <input
+                    id="buyMeACoffeeLink"
+                    type="url"
+                    placeholder="https://buymeacoffee.com/..."
+                    {...register("buyMeACoffeeLink")}
+                    className={inputClass}
+                  />
+                </Field>
+              </section>
+            </div>
           </div>
 
-          
-          <div>
-            <label htmlFor="description" className="block mb-1 font-semibold text-white text-sm">Description</label>
-            <textarea
-              {...register("description")}
-              className="w-full p-3 h-40 rounded-xl text-white outline-none focus:outline-[#E4883E] bg-[#090a0b]"
-            />
-            {errors.description && <p className="text-red-500">{errors.description.message}</p>}
+          {/* Sticky save bar */}
+          <div className="sticky bottom-0 z-20 -mx-4 mt-6 border-t border-base-content/10 bg-base-100/90 px-4 py-3 backdrop-blur md:-mx-6 md:px-6">
+            <div className="flex items-center justify-between gap-3">
+              <p className="flex items-center gap-2 text-sm text-base-content/60">
+                <span className={`h-2 w-2 rounded-full ${isFormChanged ? "bg-warning" : "bg-success"}`} />
+                {isFormChanged ? "Unsaved changes" : "All changes saved"}
+              </p>
+              <button
+                type="submit"
+                className="btn rounded-full border-none bg-gold px-8 text-black hover:bg-gold/90 disabled:bg-base-300 disabled:text-base-content/40"
+                disabled={loading || fetchLoading || !isFormChanged}
+                aria-label="Save book changes"
+              >
+                {loading && <span className="loading loading-spinner loading-sm" />}
+                Save changes
+              </button>
+            </div>
           </div>
-        </div>
-        </div>
-
-        {/* Button Row - Centered Below Both Columns */}
-        <div className="flex justify-center">
-          <button
-            type="submit"
-            className="btn btn-outline btn-info w-1/2 flex items-center gap-2 disabled:opacity-100 disabled:cursor-not-allowed"
-            disabled={loading || fetchLoading || !isFormChanged}
-            aria-label="Save book changes"
-          >
-            {loading && <span className="loading loading-spinner"></span>}
-            Save Changes
-          </button>
-        </div>
-      </form>
+        </form>
       )}
     </div>
   );
