@@ -22,7 +22,8 @@
 
 .grid-container {
 	display: grid;
-	grid-template-columns: 260px 1fr 1fr 1fr;
+	grid-template-columns: var(--admin-sidebar-w, 260px) 1fr 1fr 1fr;
+	transition: grid-template-columns 0.3s;
 	grid-template-rows: 0.2fr 3fr;
 	grid-template-areas:
 		'sidebar header header header'
@@ -108,6 +109,13 @@
 	overflow-y: auto;
 	padding: 1px 20px;
 	color: rgba(255, 255, 255, 0.95);
+}
+
+/* Redesigned admin pages: place them in the main area even without the .main-container class */
+.grid-container > main,
+.grid-container > form {
+	grid-area: main;
+	overflow-y: auto;
 }
 
 .main-title {
