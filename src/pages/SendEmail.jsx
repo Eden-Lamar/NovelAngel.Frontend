@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
@@ -20,57 +20,75 @@ const INITIAL_FORM = {
   footnote: "You’re receiving this message as a registered reader on Novel Angel.",
 };
 
+// Snippet buttons above the headline and body fields
+const TITLE_TOOLS = [
+  { key: "goldTitle", label: "Gold text", snippet: '<span style="color:#E4883E;">text</span>', tone: "text-gold" },
+  { key: "brTitle", label: "Line break", snippet: "<br>", tone: "text-base-content/70" },
+];
+
+const BODY_TOOLS = [
+  { key: "boldBody", label: "Bold", snippet: '<strong style="color:#F5F2EA;">text</strong>', tone: "text-base-content/80" },
+  { key: "goldBody", label: "Gold", snippet: '<span style="color:#E4883E;">text</span>', tone: "text-gold" },
+  {
+    key: "linkBody",
+    label: "Link",
+    snippet: '<a href="https://novelangel.com" style="color:#38BDF8;text-decoration:underline;">Link text</a>',
+    tone: "text-sky-400",
+  },
+];
+
+const cardClass = "rounded-3xl border border-base-content/10 bg-base-200 p-5 md:p-6";
+const inputClass = "input input-bordered w-full rounded-xl focus:border-gold focus:outline-none";
+const labelClass = "mb-1.5 block text-sm font-semibold";
+
 function SendEmail() {
   const { auth } = useAuth();
   const [searchParams] = useSearchParams();
+  const confirmModal = useRef(null);
 
   const [form, setForm] = useState(INITIAL_FORM);
   const [details, setDetails] = useState([]); // [{ label: "", value: "" }]
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const [successMsg, setSuccessMsg] = useState(null);
-	const [copiedTip, setCopiedTip] = useState(null);
+  const [copiedTip, setCopiedTip] = useState(null);
 
-  // Pre-fill email if navigated from Customers page (?to=user@example.com)
+  // Pre-fill email if navigated from the Customers page (?to=user@example.com)
   useEffect(() => {
     const prefilledEmail = searchParams.get("to");
     if (prefilledEmail) {
-      setForm((prev) => ({
-        ...prev,
-        targetMode: "single",
-        targetEmail: prefilledEmail,
-      }));
+      setForm((prev) => ({ ...prev, targetMode: "single", targetEmail: prefilledEmail }));
     }
   }, [searchParams]);
 
-	const handleInsertOrCopy = (snippet, field, tipKey) => {
-  // Append the snippet straight into the target field
-		handleChange(field, form[field] ? `${form[field]}${snippet}` : snippet);
-
-		// Also copy to clipboard for convenience
-		navigator.clipboard?.writeText(snippet);
-		setCopiedTip(tipKey);
-		setTimeout(() => setCopiedTip(null), 1500);
-	};
+  // Clear messages after a few seconds
+  useEffect(() => {
+    if (error || successMsg) {
+      const timer = setTimeout(() => {
+        setError(null);
+        setSuccessMsg(null);
+      }, error ? 6000 : 7000);
+      return () => clearTimeout(timer);
+    }
+  }, [error, successMsg]);
 
   const handleChange = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
   };
 
-  // Dynamic detail rows helpers
-  const addDetailRow = () => {
-    setDetails((prev) => [...prev, { label: "", value: "" }]);
+  // Append the snippet to the field, and copy it for convenience
+  const handleInsertOrCopy = (snippet, field, tipKey) => {
+    handleChange(field, form[field] ? `${form[field]}${snippet}` : snippet);
+    navigator.clipboard?.writeText(snippet).catch(() => {});
+    setCopiedTip(tipKey);
+    setTimeout(() => setCopiedTip(null), 1500);
   };
 
-  const updateDetailRow = (index, field, value) => {
-    setDetails((prev) =>
-      prev.map((row, i) => (i === index ? { ...row, [field]: value } : row))
-    );
-  };
-
-  const removeDetailRow = (index) => {
-    setDetails((prev) => prev.filter((_, i) => i !== index));
-  };
+  // Detail rows
+  const addDetailRow = () => setDetails((prev) => [...prev, { label: "", value: "" }]);
+  const updateDetailRow = (index, field, value) =>
+    setDetails((prev) => prev.map((row, i) => (i === index ? { ...row, [field]: value } : row)));
+  const removeDetailRow = (index) => setDetails((prev) => prev.filter((_, i) => i !== index));
 
   const handleFormSubmit = (e) => {
     e.preventDefault();
@@ -82,19 +100,19 @@ function SendEmail() {
       return;
     }
 
-		if ((form.ctaText.trim() && !form.ctaUrl.trim()) || (!form.ctaText.trim() && form.ctaUrl.trim())) {
-			setError("Both CTA Button Text and CTA Button URL are required to display the button.");
-			return;
-		}
+    if ((form.ctaText.trim() && !form.ctaUrl.trim()) || (!form.ctaText.trim() && form.ctaUrl.trim())) {
+      setError("Both CTA Button Text and CTA Button URL are required to display the button.");
+      return;
+    }
 
     if (!form.subject.trim() || !form.title.trim() || !form.body.trim()) {
       setError("Subject, title, and body are required.");
       return;
     }
 
-    // If sending to ALL users, open safety confirmation modal first
+    // Sending to everyone needs a confirmation first
     if (form.targetMode === "all") {
-      document.getElementById("confirm-broadcast-modal").showModal();
+      confirmModal.current?.showModal();
       return;
     }
 
@@ -102,17 +120,14 @@ function SendEmail() {
   };
 
   const executeSend = async () => {
-    const modal = document.getElementById("confirm-broadcast-modal");
-    if (modal?.open) modal.close();
+    if (confirmModal.current?.open) confirmModal.current.close();
 
     setSending(true);
     setError(null);
     setSuccessMsg(null);
 
-    // Filter out empty detail rows
-    const validDetails = details.filter(
-      (d) => d.label.trim() !== "" || d.value.trim() !== ""
-    );
+    // Skip empty detail rows
+    const validDetails = details.filter((d) => d.label.trim() !== "" || d.value.trim() !== "");
 
     const payload = {
       targetEmail: form.targetMode === "all" ? "all" : form.targetEmail.trim(),
@@ -135,26 +150,21 @@ function SendEmail() {
       });
 
       setSuccessMsg(res.data.message || "Email sent successfully!");
-      // Keep target mode & default labels intact, clear content fields
+      // Keep target mode and default labels, clear the content fields
       setForm((prev) => ({
         ...INITIAL_FORM,
         targetMode: prev.targetMode,
         targetEmail: prev.targetMode === "single" ? prev.targetEmail : "",
       }));
       setDetails([]);
-      setTimeout(() => setSuccessMsg(null), 7000);
     } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          err.response?.data?.error ||
-          "Failed to send email."
-      );
+      setError(err.response?.data?.message || err.response?.data?.error || "Failed to send email.");
     } finally {
       setSending(false);
     }
   };
 
-  // Format plain text newlines for the live preview (mirrors backend logic)
+  // Plain-text newlines for the live preview (mirrors the backend)
   const getPreviewBodyHtml = () => {
     if (!form.body.trim()) {
       return `<p style="margin:0;color:#6C7188;">Your email body message will appear here...</p>`;
@@ -174,398 +184,319 @@ function SendEmail() {
       .join("");
   };
 
-  const previewDetails = details.filter(
-    (d) => d.label.trim() !== "" || d.value.trim() !== ""
+  const previewDetails = details.filter((d) => d.label.trim() !== "" || d.value.trim() !== "");
+  const isBroadcast = form.targetMode === "all";
+
+  // The row of small snippet buttons above a field
+  const renderTools = (tools, field) => (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {tools.map((tool) => (
+        <button
+          key={tool.key}
+          type="button"
+          onClick={() => handleInsertOrCopy(tool.snippet, field, tool.key)}
+          className={`rounded-full border border-base-content/15 px-3 py-1 text-[11px] font-semibold transition-colors hover:border-gold/50 hover:bg-gold/10 ${tool.tone}`}
+          title={`Insert ${tool.label.toLowerCase()} (also copied)`}
+        >
+          {copiedTip === tool.key ? "✓ Added" : `+ ${tool.label}`}
+        </button>
+      ))}
+    </div>
   );
 
   return (
-    <main className="main-container p-4">
-      <div className="main-title mb-6 flex items-center justify-between flex-wrap gap-2">
-        <div>
-          <h3 className="text-xl font-bold text-[#E4883E] flex items-center gap-2">
-            <MdEmail className="text-2xl" /> Send Email
-          </h3>
-          <p className="text-gray-400 text-sm mt-1">
-            Compose and send branded editorial emails to a specific reader or all users.
-          </p>
-        </div>
-      </div>
-
-      {error && (
-        <div className="alert alert-error mb-6">
-          <svg
-            className="h-6 w-6 shrink-0 stroke-current"
-            fill="none"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-              d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"
-            />
-          </svg>
-          <span>{error}</span>
+    <main className="mx-auto max-w-7xl p-4 md:p-6">
+      {/* Toasts */}
+      {(error || successMsg) && (
+        <div className="toast toast-top toast-center z-50 animate__animated animate__fadeInDown">
+          {error && (
+            <div role="alert" className="alert alert-error shadow-lg">
+              <span>{error}</span>
+            </div>
+          )}
+          {successMsg && (
+            <div role="status" className="alert alert-success shadow-lg">
+              <span>{successMsg}</span>
+            </div>
+          )}
         </div>
       )}
 
-      {successMsg && (
-        <div role="alert" className="alert alert-success mb-6">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            className="h-6 w-6 shrink-0 stroke-current"
-            fill="none"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-              d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-            />
-          </svg>
-          <span>{successMsg}</span>
-        </div>
-      )}
+      <header className="mb-6">
+        <h1 className="flex items-center gap-3 font-erica text-3xl tracking-wide text-gold md:text-4xl">
+          <MdEmail /> Send email
+        </h1>
+        <p className="mt-1 text-sm text-base-content/60">
+          Write a branded email to one reader or to everyone, and watch it take shape on the right.
+        </p>
+      </header>
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* LEFT COLUMN: Email Composer Form */}
-        <form
-          onSubmit={handleFormSubmit}
-          className="xl:col-span-6 bg-gray-900 border border-gray-700 rounded-xl p-6 space-y-5 shadow-xl"
-        >
-          {/* Recipient Mode */}
-          <div className="form-control">
-            <label className="label text-xs uppercase tracking-wider text-gray-400">
-              Recipients
-            </label>
-            <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
+        {/* ───────── Composer ───────── */}
+        <form onSubmit={handleFormSubmit} noValidate className="space-y-5 xl:col-span-6">
+          {/* Recipients */}
+          <section className={`${cardClass} space-y-4`}>
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-base-content/60">Recipients</h2>
+            <div className="grid grid-cols-2 gap-2 rounded-full border border-base-content/10 bg-base-100 p-1">
               <button
                 type="button"
                 onClick={() => handleChange("targetMode", "single")}
-                className={`btn btn-sm h-11 flex items-center gap-2 ${
-                  form.targetMode === "single"
-                    ? "bg-[#E4883E] text-black hover:bg-[#d67a31] border-none"
-                    : "btn-outline border-gray-600 text-gray-300"
+                aria-pressed={!isBroadcast}
+                className={`flex items-center justify-center gap-2 rounded-full py-2.5 text-sm font-semibold transition-colors ${
+                  !isBroadcast ? "bg-gold text-black shadow" : "text-base-content/60 hover:text-base-content"
                 }`}
               >
-                <BsPerson className="text-lg" /> Specific Email
+                <BsPerson className="text-lg" /> One reader
               </button>
               <button
                 type="button"
                 onClick={() => handleChange("targetMode", "all")}
-                className={`btn btn-sm h-11 flex items-center gap-2 ${
-                  form.targetMode === "all"
-                    ? "bg-red-600 text-white hover:bg-red-700 border-none"
-                    : "btn-outline border-gray-600 text-gray-300"
+                aria-pressed={isBroadcast}
+                className={`flex items-center justify-center gap-2 rounded-full py-2.5 text-sm font-semibold transition-colors ${
+                  isBroadcast ? "bg-red-600 text-white shadow" : "text-base-content/60 hover:text-base-content"
                 }`}
               >
-                <BsPeople className="text-lg" /> All Users
-              </button>
-            </div>
-          </div>
-
-          {form.targetMode === "single" ? (
-            <div className="form-control">
-              <label className="label text-xs text-gray-300">
-                Recipient Email <span className="text-red-400">*</span>
-              </label>
-              <input
-                type="email"
-                required
-                placeholder="reader@example.com"
-                className="input input-bordered bg-gray-800 text-white border-gray-600"
-                value={form.targetEmail}
-                onChange={(e) => handleChange("targetEmail", e.target.value)}
-              />
-            </div>
-          ) : (
-            <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/40 text-xs text-red-300">
-              <strong>Broadcast Mode:</strong> This email will be sent in batches of 15 to{" "}
-              <strong>all registered users</strong> with role <code>user</code>. You will be asked
-              to confirm before sending.
-            </div>
-          )}
-
-          {/* Subject & Preheader */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="form-control">
-              <label className="label text-xs text-gray-300">
-                Subject Line <span className="text-red-400">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="e.g., Big Update on Novel Angel!"
-                className="input input-bordered bg-gray-800 text-white border-gray-600"
-                value={form.subject}
-                onChange={(e) => handleChange("subject", e.target.value)}
-              />
-            </div>
-
-            <div className="form-control">
-              <label className="label text-xs text-gray-300">
-                Preheader (Inbox Preview)
-              </label>
-              <input
-                type="text"
-                placeholder="Defaults to subject if empty"
-                className="input input-bordered bg-gray-800 text-white border-gray-600"
-                value={form.preheader}
-                onChange={(e) => handleChange("preheader", e.target.value)}
-              />
-            </div>
-          </div>
-
-          {/* Top Label & Eyebrow */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="form-control">
-              <label className="label text-xs text-gray-300">
-                Top-Right Label
-              </label>
-              <input
-                type="text"
-                placeholder="Announcement"
-                className="input input-bordered bg-gray-800 text-white border-gray-600"
-                value={form.topLabel}
-                onChange={(e) => handleChange("topLabel", e.target.value)}
-              />
-            </div>
-
-            <div className="form-control">
-              <label className="label text-xs text-gray-300">
-                Eyebrow (Gold Kicker)
-              </label>
-              <input
-                type="text"
-                placeholder="NOVEL ANGEL UPDATE"
-                className="input input-bordered bg-gray-800 text-white border-gray-600"
-                value={form.eyebrow}
-                onChange={(e) => handleChange("eyebrow", e.target.value)}
-              />
-            </div>
-          </div>
-
-          {/* Headline Title */}
-          {/* Headline Title */}
-						<div className="form-control">
-							<div className="flex items-center justify-between mb-1.5 flex-wrap gap-2">
-								<label className="text-xs text-gray-300">
-									Email Headline (HTML allowed) <span className="text-red-400">*</span>
-								</label>
-								<div className="flex items-center gap-1.5">
-									<button
-										type="button"
-										onClick={() =>
-											handleInsertOrCopy('<span style="color:#E4883E;">text</span>', "title", "goldTitle")
-										}
-										className="btn btn-xs btn-ghost border border-gray-700 text-[11px] font-normal text-[#E4883E] hover:bg-[#E4883E]/15"
-										title="Insert & copy gold highlight span"
-									>
-										{copiedTip === "goldTitle" ? "✓ Added" : "+ Gold Text"}
-									</button>
-									<button
-										type="button"
-										onClick={() => handleInsertOrCopy("<br>", "title", "brTitle")}
-										className="btn btn-xs btn-ghost border border-gray-700 text-[11px] font-normal text-gray-300 hover:bg-gray-700"
-										title="Insert line break"
-									>
-										{copiedTip === "brTitle" ? "✓ Added" : "+ Line Break"}
-									</button>
-								</div>
-							</div>
-							<input
-								type="text"
-								required
-								placeholder='e.g., New Features<br><span style="color:#E4883E;">Now Live</span>'
-								className="input input-bordered bg-gray-800 text-white border-gray-600"
-								value={form.title}
-								onChange={(e) => handleChange("title", e.target.value)}
-							/>
-						</div>
-
-{/* Body */}
-          <div className="form-control">
-            <div className="flex items-center justify-between mb-1.5 flex-wrap gap-2">
-              <label className="text-xs text-gray-300">
-                Body Message <span className="text-red-400">*</span>
-              </label>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleInsertOrCopy('<strong style="color:#F5F2EA;">text</strong>', "body", "boldBody")
-                  }
-                  className="btn btn-xs btn-ghost border border-gray-700 text-[11px] font-normal text-gray-200 hover:bg-gray-700"
-                >
-                  {copiedTip === "boldBody" ? "✓ Added" : "+ Bold"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleInsertOrCopy('<span style="color:#E4883E;">text</span>', "body", "goldBody")
-                  }
-                  className="btn btn-xs btn-ghost border border-gray-700 text-[11px] font-normal text-[#E4883E] hover:bg-[#E4883E]/15"
-                >
-                  {copiedTip === "goldBody" ? "✓ Added" : "+ Gold"}
-                </button>
-                <button
-  type="button"
-  onClick={() =>
-    handleInsertOrCopy(
-      '<a href="https://novelangel.com" style="color:#38BDF8;text-decoration:underline;">Link text</a>',
-      "body",
-      "linkBody"
-    )
-  }
-  className="btn btn-xs btn-ghost border border-gray-700 text-[11px] font-normal text-sky-400 hover:bg-sky-500/15"
->
-  {copiedTip === "linkBody" ? "✓ Added" : "+ Link"}
-</button>
-              </div>
-            </div>
-            <textarea
-              required
-              rows={6}
-              placeholder="Write your message here... Separate paragraphs with a blank line."
-              className="textarea textarea-bordered bg-gray-800 text-white border-gray-600 leading-relaxed"
-              value={form.body}
-              onChange={(e) => handleChange("body", e.target.value)}
-            />
-          </div>
-
-          {/* Details Key/Value Table Rows */}
-          <div className="form-control space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="label text-xs text-gray-300 p-0">
-                Details Table Rows (Optional)
-              </label>
-              <button
-                type="button"
-                onClick={addDetailRow}
-                className="btn btn-xs btn-outline border-[#E4883E] text-[#E4883E] hover:bg-[#E4883E] hover:text-black"
-              >
-                <MdAdd className="text-sm" /> Add Row
+                <BsPeople className="text-lg" /> All users
               </button>
             </div>
 
-            {details.map((row, index) => (
-              <div key={index} className="flex items-center gap-2">
+            {isBroadcast ? (
+              <div className="rounded-2xl border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-300">
+                <strong>Broadcast mode.</strong> This email goes out in batches of 15 to{" "}
+                <strong>every registered user</strong> with the role <code>user</code>. You&apos;ll be asked to confirm first.
+              </div>
+            ) : (
+              <div>
+                <label htmlFor="targetEmail" className={labelClass}>
+                  Recipient email <span className="text-error">*</span>
+                </label>
                 <input
-                  type="text"
-                  placeholder="Label (e.g., Bonus)"
-                  className="input input-sm input-bordered bg-gray-800 text-white border-gray-600 flex-1"
-                  value={row.label}
-                  onChange={(e) => updateDetailRow(index, "label", e.target.value)}
+                  id="targetEmail"
+                  type="email"
+                  required
+                  placeholder="reader@example.com"
+                  className={inputClass}
+                  value={form.targetEmail}
+                  onChange={(e) => handleChange("targetEmail", e.target.value)}
                 />
+              </div>
+            )}
+          </section>
+
+          {/* Subject */}
+          <section className={`${cardClass} space-y-4`}>
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-base-content/60">Inbox</h2>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <label htmlFor="subject" className={labelClass}>
+                  Subject line <span className="text-error">*</span>
+                </label>
                 <input
+                  id="subject"
                   type="text"
-                  placeholder="Value (e.g., 50 Coins)"
-                  className="input input-sm input-bordered bg-gray-800 text-white border-gray-600 flex-1"
-                  value={row.value}
-                  onChange={(e) => updateDetailRow(index, "value", e.target.value)}
+                  required
+                  placeholder="e.g. Big update on Novel Angel!"
+                  className={inputClass}
+                  value={form.subject}
+                  onChange={(e) => handleChange("subject", e.target.value)}
                 />
-                <button
-                  type="button"
-                  onClick={() => removeDetailRow(index)}
-                  className="btn btn-sm btn-ghost text-red-400 hover:bg-red-500/20 px-2"
-                  aria-label="Remove row"
-                >
-                  <MdDeleteOutline className="text-lg" />
+              </div>
+              <div>
+                <label htmlFor="preheader" className={labelClass}>Preheader (inbox preview)</label>
+                <input
+                  id="preheader"
+                  type="text"
+                  placeholder="Defaults to the subject"
+                  className={inputClass}
+                  value={form.preheader}
+                  onChange={(e) => handleChange("preheader", e.target.value)}
+                />
+              </div>
+              <div>
+                <label htmlFor="topLabel" className={labelClass}>Top-right label</label>
+                <input
+                  id="topLabel"
+                  type="text"
+                  placeholder="Announcement"
+                  className={inputClass}
+                  value={form.topLabel}
+                  onChange={(e) => handleChange("topLabel", e.target.value)}
+                />
+              </div>
+              <div>
+                <label htmlFor="eyebrow" className={labelClass}>Eyebrow (gold kicker)</label>
+                <input
+                  id="eyebrow"
+                  type="text"
+                  placeholder="NOVEL ANGEL UPDATE"
+                  className={inputClass}
+                  value={form.eyebrow}
+                  onChange={(e) => handleChange("eyebrow", e.target.value)}
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* Message */}
+          <section className={`${cardClass} space-y-5`}>
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-base-content/60">Message</h2>
+
+            <div>
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="title" className="text-sm font-semibold">
+                  Headline (HTML allowed) <span className="text-error">*</span>
+                </label>
+                {renderTools(TITLE_TOOLS, "title")}
+              </div>
+              <input
+                id="title"
+                type="text"
+                required
+                placeholder='e.g. New Features<br><span style="color:#E4883E;">Now Live</span>'
+                className={inputClass}
+                value={form.title}
+                onChange={(e) => handleChange("title", e.target.value)}
+              />
+            </div>
+
+            <div>
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="body" className="text-sm font-semibold">
+                  Body <span className="text-error">*</span>
+                </label>
+                {renderTools(BODY_TOOLS, "body")}
+              </div>
+              <textarea
+                id="body"
+                required
+                rows={7}
+                placeholder="Write your message here. Separate paragraphs with a blank line."
+                className="textarea textarea-bordered w-full rounded-xl leading-relaxed focus:border-gold focus:outline-none"
+                value={form.body}
+                onChange={(e) => handleChange("body", e.target.value)}
+              />
+            </div>
+
+            {/* Details rows */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold">
+                  Details table <span className="font-normal text-base-content/50">(optional)</span>
+                </span>
+                <button type="button" onClick={addDetailRow} className="btn btn-sm gap-1 rounded-full btn-outline">
+                  <MdAdd /> Add row
                 </button>
               </div>
-            ))}
-          </div>
+              {details.map((row, index) => (
+                <div key={index} className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    placeholder="Label (e.g. Bonus)"
+                    aria-label={`Row ${index + 1} label`}
+                    className="input input-sm input-bordered min-w-0 flex-1 rounded-xl focus:border-gold focus:outline-none"
+                    value={row.label}
+                    onChange={(e) => updateDetailRow(index, "label", e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Value (e.g. 50 coins)"
+                    aria-label={`Row ${index + 1} value`}
+                    className="input input-sm input-bordered min-w-0 flex-1 rounded-xl focus:border-gold focus:outline-none"
+                    value={row.value}
+                    onChange={(e) => updateDetailRow(index, "value", e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removeDetailRow(index)}
+                    className="btn btn-circle btn-ghost btn-sm text-error"
+                    aria-label="Remove row"
+                  >
+                    <MdDeleteOutline className="text-lg" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
 
-          {/* CTA Button */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="form-control">
-              <label className="label text-xs text-gray-300">
-                CTA Button Text (Optional)
-              </label>
+          {/* Button & footer */}
+          <section className={`${cardClass} space-y-4`}>
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-base-content/60">Button &amp; footer</h2>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <label htmlFor="ctaText" className={labelClass}>Button text (optional)</label>
+                <input
+                  id="ctaText"
+                  type="text"
+                  placeholder="e.g. START READING"
+                  className={inputClass}
+                  value={form.ctaText}
+                  onChange={(e) => handleChange("ctaText", e.target.value)}
+                />
+              </div>
+              <div>
+                <label htmlFor="ctaUrl" className={labelClass}>Button URL (optional)</label>
+                <input
+                  id="ctaUrl"
+                  type="url"
+                  placeholder="https://novelangel.com/novels"
+                  className={inputClass}
+                  value={form.ctaUrl}
+                  onChange={(e) => handleChange("ctaUrl", e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="footnote" className={labelClass}>Footnote (above the sign-off)</label>
               <input
+                id="footnote"
                 type="text"
-                placeholder="e.g., START READING"
-                className="input input-bordered bg-gray-800 text-white border-gray-600"
-                value={form.ctaText}
-                onChange={(e) => handleChange("ctaText", e.target.value)}
+                className={inputClass}
+                value={form.footnote}
+                onChange={(e) => handleChange("footnote", e.target.value)}
               />
             </div>
 
-            <div className="form-control">
-              <label className="label text-xs text-gray-300">
-                CTA Button URL (Optional)
-              </label>
-              <input
-                type="url"
-                placeholder="https://novelangel.com/novels"
-                className="input input-bordered bg-gray-800 text-white border-gray-600"
-                value={form.ctaUrl}
-                onChange={(e) => handleChange("ctaUrl", e.target.value)}
-              />
-            </div>
-          </div>
-
-          {/* Footnote */}
-          <div className="form-control">
-            <label className="label text-xs text-gray-300">
-              Footnote (Above Sign-Off)
-            </label>
-            <input
-              type="text"
-              className="input input-bordered bg-gray-800 text-white border-gray-600"
-              value={form.footnote}
-              onChange={(e) => handleChange("footnote", e.target.value)}
-            />
-          </div>
-
-          {/* Show Features Toggle */}
-          <div className="form-control">
-            <label className="label cursor-pointer justify-start gap-3">
+            <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-base-content/10 bg-base-100 p-4">
+              <span className="text-sm">
+                Add the three-column <span className="font-semibold">&ldquo;Stories worth getting lost in&rdquo;</span> strip
+              </span>
               <input
                 type="checkbox"
-                className="checkbox checkbox-warning checkbox-sm"
+                className="toggle toggle-warning"
                 checked={form.showFeatures}
                 onChange={(e) => handleChange("showFeatures", e.target.checked)}
               />
-              <span className="label-text text-gray-300 text-sm">
-                Include the 3-column &ldquo;Stories worth getting lost in&rdquo; feature strip
-              </span>
             </label>
-          </div>
+          </section>
 
-          {/* Submit */}
-          <div className="pt-2">
+          {/* Send */}
+          <div className="sticky bottom-4 z-10">
             <button
               type="submit"
               disabled={sending}
-              className={`btn w-full font-bold tracking-wider border-none ${
-                form.targetMode === "all"
-                  ? "bg-red-600 hover:bg-red-700 text-white"
-                  : "bg-[#E4883E] hover:bg-[#d67a31] text-black"
+              className={`btn w-full gap-2 rounded-full border-none text-base font-bold shadow-xl ${
+                isBroadcast ? "bg-red-600 text-white hover:bg-red-700" : "bg-gold text-black hover:bg-gold/90"
               }`}
             >
               {sending ? (
                 <>
-                  <span className="loading loading-spinner loading-sm"></span>
-                  Sending...
+                  <span className="loading loading-spinner loading-sm" /> Sending...
                 </>
               ) : (
                 <>
                   <MdSend className="text-lg" />
-                  {form.targetMode === "all"
-                    ? "Send Broadcast to All Users"
-                    : "Send Email"}
+                  {isBroadcast ? "Send broadcast to all users" : "Send email"}
                 </>
               )}
             </button>
           </div>
         </form>
 
-        {/* RIGHT COLUMN: Live Editorial Email Preview */}
-        <div className="xl:col-span-6 sticky top-6">
-          <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-gray-400 mb-3">
-            <MdVisibility className="text-base text-[#E4883E]" /> Live Preview
+        {/* ───────── Live preview ───────── */}
+        <div className="xl:sticky xl:top-4 xl:col-span-6 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto">
+          <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-base-content/60">
+            <MdVisibility className="text-base text-gold" /> Live preview
           </div>
 
           <div
@@ -726,33 +657,24 @@ function SendEmail() {
         </div>
       </div>
 
-      {/* Broadcast Confirmation Modal */}
-      <dialog id="confirm-broadcast-modal" className="modal">
-        <div className="modal-box bg-gray-900 border border-red-500/40 space-y-4">
-          <h3 className="font-bold text-xl text-red-400">Confirm Broadcast Email</h3>
-          <p className="text-sm text-gray-300">
-            You are about to send{" "}
-            <strong className="text-white">&ldquo;{form.subject}&rdquo;</strong> to{" "}
-            <strong className="text-red-400">all registered users</strong>. This action cannot be
-            undone.
+      {/* Broadcast confirmation: bottom sheet on phones */}
+      <dialog ref={confirmModal} className="modal modal-bottom sm:modal-middle">
+        <div className="modal-box rounded-t-3xl border border-red-500/40 sm:rounded-3xl">
+          <h3 className="font-erica text-xl tracking-wide text-red-400">Send to everyone?</h3>
+          <p className="py-3 text-sm text-base-content/70">
+            You&apos;re about to send <strong className="text-base-content">&ldquo;{form.subject}&rdquo;</strong> to{" "}
+            <strong className="text-red-400">all registered users</strong>. This can&apos;t be undone.
           </p>
           <div className="modal-action">
-            <button
-              type="button"
-              onClick={executeSend}
-              className="btn bg-red-600 hover:bg-red-700 text-white border-none"
-            >
-              Yes, Send to All Users
-            </button>
-            <button
-              type="button"
-              onClick={() => document.getElementById("confirm-broadcast-modal").close()}
-              className="btn btn-outline"
-            >
+            <button type="button" onClick={() => confirmModal.current?.close()} className="btn btn-ghost rounded-full" disabled={sending}>
               Cancel
+            </button>
+            <button type="button" onClick={executeSend} className="btn rounded-full border-none bg-red-600 text-white hover:bg-red-700" disabled={sending}>
+              Yes, send to all
             </button>
           </div>
         </div>
+        <form method="dialog" className="modal-backdrop"><button aria-label="Close">close</button></form>
       </dialog>
     </main>
   );
