@@ -1,7 +1,9 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import { FaChartLine, FaSlidersH, FaSave, FaPlus, FaTrash, FaInfoCircle } from "react-icons/fa";
+import { GiTwoCoins } from "react-icons/gi";
+import { PiSparkleFill } from "react-icons/pi";
 import "animate.css";
 
 const KPI_GLOSSARY = [
@@ -105,8 +107,50 @@ const KPI_GLOSSARY = [
   },
 ];
 
+const TONES = {
+  cyan: { text: "text-cyan-400", border: "border-cyan-500/30", bar: "bg-cyan-400" },
+  rose: { text: "text-rose-400", border: "border-rose-500/30", bar: "bg-rose-400" },
+  gold: { text: "text-gold", border: "border-gold/30", bar: "bg-gold" },
+  green: { text: "text-green-400", border: "border-green-500/30", bar: "bg-green-400" },
+  plain: { text: "text-base-content", border: "border-base-content/10", bar: "bg-base-content" },
+};
+
+const COMPLETION_TIERS = [
+  { key: "upTo50", label: "Up to 50 chapters" },
+  { key: "from51To100", label: "51 – 100 chapters" },
+  { key: "from101To200", label: "101 – 200 chapters" },
+  { key: "above200", label: "Above 200 chapters" },
+];
+
+const REFERRAL_FIELDS = [
+  { key: "referrerOnRegister", label: "Referrer on verified signup" },
+  { key: "refereeOnRegister", label: "Referee on verified signup" },
+  { key: "referrerOnFirstPurchase", label: "Referrer on 1st purchase" },
+  { key: "refereeOnFirstPurchase", label: "Referee on 1st purchase" },
+  { key: "monthlyRegistrationCap", label: "Monthly verified referral cap" },
+];
+
+const POINTS_FIELDS = [
+  { key: "readPremiumChapter", label: "Read a qualified premium chapter" },
+  { key: "completeNovel", label: "Complete a novel" },
+  { key: "sevenDayStreak", label: "Complete a 7-day check-in streak" },
+  { key: "referralRegister", label: "Verified referral signup" },
+  { key: "referralFirstPurchase", label: "Referral's 1st coin purchase" },
+];
+
+const GLOSSARY_CATEGORIES = [...new Set(KPI_GLOSSARY.map((item) => item.category))];
+
+const cardClass = "rounded-3xl border border-base-content/10 bg-base-200";
+const inputClass = "input input-bordered rounded-xl focus:border-gold focus:outline-none";
+
+const avatarFor = (user) =>
+  user.avatar || `https://api.dicebear.com/9.x/bottts/svg?seed=${user.username}&backgroundColor=1f2937`;
+
 function AdminRewards() {
   const { auth } = useAuth();
+  const infoModal = useRef(null);
+  const breakdownModal = useRef(null);
+
   const [activeTab, setActiveTab] = useState("kpis"); // 'kpis' | 'config'
   const [selectedMonth, setSelectedMonth] = useState(() => {
     const now = new Date();
@@ -119,6 +163,7 @@ function AdminRewards() {
   const [highlightedMetricId, setHighlightedMetricId] = useState(null);
 
   const [loading, setLoading] = useState(true);
+  const [configLoading, setConfigLoading] = useState(true);
   const [savingConfig, setSavingConfig] = useState(false);
   const [error, setError] = useState(null);
   const [successMsg, setSuccessMsg] = useState(null);
@@ -127,30 +172,24 @@ function AdminRewards() {
 
   const openInfoModal = (metricId = null) => {
     setHighlightedMetricId(metricId);
-    const modal = document.getElementById("kpi-info-modal");
-    if (modal) {
-      modal.showModal();
-      if (metricId) {
-        setTimeout(() => {
-          const targetEl = document.getElementById(`glossary-${metricId}`);
-          targetEl?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        }, 80);
-      }
+    infoModal.current?.showModal();
+    if (metricId) {
+      setTimeout(() => {
+        document.getElementById(`glossary-${metricId}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }, 80);
     }
   };
 
-  const fetchAll = useCallback(async () => {
+  // Metrics and leaderboard depend on the month
+  const fetchMonthData = useCallback(async () => {
     setLoading(true);
     try {
       const headers = { Authorization: `Bearer ${auth?.token}` };
-      const [metricsRes, configRes, lbRes] = await Promise.all([
+      const [metricsRes, lbRes] = await Promise.all([
         api.get(`/rewards/metrics?month=${selectedMonth}`, { headers }),
-        api.get("/rewards/config", { headers }),
         api.get(`/rewards/leaderboard?month=${selectedMonth}&limit=10`, { headers }),
       ]);
-
       setMetrics(metricsRes.data.data);
-      setConfig(configRes.data.data);
       setLeaderboard(lbRes.data.data);
       setError(null);
     } catch (err) {
@@ -160,9 +199,26 @@ function AdminRewards() {
     }
   }, [auth?.token, selectedMonth]);
 
+  // The rules don't depend on the month, so changing month must not wipe unsaved edits
+  const fetchConfig = useCallback(async () => {
+    setConfigLoading(true);
+    try {
+      const res = await api.get("/rewards/config", { headers: { Authorization: `Bearer ${auth?.token}` } });
+      setConfig(res.data.data);
+    } catch (err) {
+      setError(err.response?.data?.message || "Failed to load reward rules.");
+    } finally {
+      setConfigLoading(false);
+    }
+  }, [auth?.token]);
+
   useEffect(() => {
-    if (auth?.token) fetchAll();
-  }, [auth?.token, fetchAll]);
+    if (auth?.token) fetchMonthData();
+  }, [auth?.token, fetchMonthData]);
+
+  useEffect(() => {
+    if (auth?.token) fetchConfig();
+  }, [auth?.token, fetchConfig]);
 
   useEffect(() => {
     if (error || successMsg) {
@@ -183,7 +239,7 @@ function AdminRewards() {
         headers: { Authorization: `Bearer ${auth?.token}` },
       });
       setConfig(res.data.data);
-      setSuccessMsg(res.data.message || "Reward configuration updated successfully!");
+      setSuccessMsg(res.data.message || "Reward configuration updated.");
     } catch (err) {
       setError(err.response?.data?.message || "Failed to save reward config.");
     } finally {
@@ -204,13 +260,7 @@ function AdminRewards() {
   };
 
   const updateNested = (section, key, val) => {
-    setConfig({
-      ...config,
-      [section]: {
-        ...config[section],
-        [key]: Number(val) || 0,
-      },
-    });
+    setConfig({ ...config, [section]: { ...config[section], [key]: Number(val) || 0 } });
   };
 
   const updateMilestone = (idx, field, val) => {
@@ -222,33 +272,26 @@ function AdminRewards() {
   const addMilestone = () => {
     setConfig({
       ...config,
-      readingMilestones: [
-        ...(config.readingMilestones || []),
-        { chaptersRequired: 250, rewardCoins: 150 },
-      ],
+      readingMilestones: [...(config.readingMilestones || []), { chaptersRequired: 250, rewardCoins: 150 }],
     });
   };
 
   const removeMilestone = (idx) => {
-    setConfig({
-      ...config,
-      readingMilestones: config.readingMilestones.filter((_, i) => i !== idx),
-    });
+    setConfig({ ...config, readingMilestones: config.readingMilestones.filter((_, i) => i !== idx) });
   };
 
   const openReaderBreakdown = async (userId) => {
     setBreakdownLoading(true);
     setSelectedReaderBreakdown(null);
-    document.getElementById("reader-breakdown-modal")?.showModal();
+    breakdownModal.current?.showModal();
     try {
-      const res = await api.get(
-        `/rewards/users/${userId}/breakdown?month=${selectedMonth}`,
-        { headers: { Authorization: `Bearer ${auth?.token}` } }
-      );
+      const res = await api.get(`/rewards/users/${userId}/breakdown?month=${selectedMonth}`, {
+        headers: { Authorization: `Bearer ${auth?.token}` },
+      });
       setSelectedReaderBreakdown(res.data.data);
     } catch (err) {
       setError(err.response?.data?.message || "Failed to load reader breakdown.");
-      document.getElementById("reader-breakdown-modal")?.close();
+      breakdownModal.current?.close();
     } finally {
       setBreakdownLoading(false);
     }
@@ -257,751 +300,580 @@ function AdminRewards() {
   const issued = metrics?.bonusEconomy?.bonusCoinsIssued ?? 0;
   const redeemed = metrics?.bonusEconomy?.bonusCoinsRedeemed ?? 0;
   const burnRatePercent = issued > 0 ? ((redeemed / issued) * 100).toFixed(1) : "0.0";
+  const routine = metrics?.bonusEconomy?.routineEngagementBudgetCheck;
+  const conversion = metrics?.monetizationAndConversion;
+  const referrals = metrics?.referrals;
+  const engagement = metrics?.engagementAndRetention;
+
+  const economyCards = [
+    {
+      id: "issued-redeemed",
+      label: "Issued vs redeemed",
+      tone: "cyan",
+      value: issued.toLocaleString(),
+      suffix: `issued · ${redeemed.toLocaleString()} spent`,
+      note: `Burn rate ${burnRatePercent}% · ${metrics?.bonusEconomy?.premiumChaptersUnlockedWithBonus ?? 0} chapters unlocked`,
+      bar: Math.min(100, Number(burnRatePercent)),
+    },
+    {
+      id: "outstanding-liability",
+      label: "Outstanding liability",
+      tone: "rose",
+      value: (metrics?.bonusEconomy?.outstandingBonusCoinBalance ?? 0).toLocaleString(),
+      suffix: "active coins",
+      note: `Expired this month: ${(metrics?.bonusEconomy?.bonusCoinsExpired ?? 0).toLocaleString()}`,
+    },
+    {
+      id: "routine-budget",
+      label: "Routine budget / earner",
+      tone: "gold",
+      value: routine?.avgRoutineCoinsPerEarner ?? 0,
+      suffix: "avg coins",
+      note: `Max single user: ${routine?.maxRoutineCoinsBySingleUser ?? 0} (${routine?.routineEarnersCount ?? 0} earners)`,
+    },
+    {
+      id: "reward-conversion",
+      label: "Reward → paid conversion",
+      tone: "green",
+      value: `${conversion?.rewardToPaidConversionRatePercent ?? 0}%`,
+      note: `${conversion?.convertingRecipientsCount ?? 0} buyers / ${conversion?.rewardRecipientsCount ?? 0} recipients`,
+    },
+  ];
+
+  const growthCards = [
+    {
+      id: "revenue-arpu",
+      label: "Monthly revenue & ARPU",
+      tone: "gold",
+      value: `$${(conversion?.totalRevenueUSD ?? 0).toLocaleString()}`,
+      note: `$${conversion?.revenuePerActiveReaderUSD ?? 0} / active reader (${conversion?.purchasedCoinsPerActiveReader ?? 0} coins)`,
+    },
+    {
+      id: "referral-funnel",
+      label: "Referral funnel",
+      tone: "cyan",
+      value: referrals?.verifiedRegistrations ?? 0,
+      suffix: `/ ${referrals?.totalReferralsInitiated ?? 0} signups`,
+      note: `1st purchases: ${referrals?.firstPurchases ?? 0} (${referrals?.referralToPurchaseRatePercent ?? 0}%)`,
+    },
+    {
+      id: "active-readers",
+      label: "Active readers & completions",
+      tone: "plain",
+      value: (engagement?.monthlyActiveReaders ?? 0).toLocaleString(),
+      note: `Novels completed: ${engagement?.novelCompletionsRewarded ?? 0}`,
+    },
+    {
+      id: "streak-retention",
+      label: "Check-in streak retention",
+      tone: "plain",
+      value: engagement?.usersWithActiveStreak3Plus ?? 0,
+      suffix: "3+ day streak",
+      note: `Reached 7-day streak: ${engagement?.usersReached7DayStreak ?? 0}`,
+    },
+  ];
+
+  // One KPI card. A plain function (not a component) so it can read the shared helpers above.
+  const renderKpiCard = (card) => {
+    const tone = TONES[card.tone];
+    return (
+      <div key={card.id} className={`${cardClass} flex flex-col p-5 ${tone.border}`}>
+        <div className="flex items-start justify-between gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wide text-base-content/60">{card.label}</span>
+          <button
+            type="button"
+            onClick={() => openInfoModal(card.id)}
+            className="text-base-content/40 transition-colors hover:text-gold"
+            title={`Explain ${card.label}`}
+            aria-label={`Explain ${card.label}`}
+          >
+            <FaInfoCircle />
+          </button>
+        </div>
+        <div className="mt-3 flex flex-wrap items-baseline gap-x-2">
+          <span className={`text-3xl font-extrabold tabular-nums ${tone.text}`}>{card.value}</span>
+          {card.suffix && <span className="text-xs text-base-content/50">{card.suffix}</span>}
+        </div>
+        {card.bar !== undefined && (
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-base-300">
+            <div className={`h-full rounded-full ${tone.bar}`} style={{ width: `${card.bar}%` }} />
+          </div>
+        )}
+        <p className="mt-3 text-xs text-base-content/60">{card.note}</p>
+      </div>
+    );
+  };
+
+  // A label + number input row used across the rules cards
+  const renderRuleRow = (label, value, onChange) => (
+    <div key={label} className="flex items-center justify-between gap-4">
+      <span className="text-sm text-base-content/80">{label}</span>
+      <input type="number" min="0" className={`${inputClass} input-sm w-28 text-right`} value={value} onChange={onChange} />
+    </div>
+  );
 
   return (
-    <main className="main-container p-4">
-      {/* Header + Month Selector */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+    <main className="mx-auto max-w-6xl p-4 md:p-6">
+      {/* Toasts */}
+      {(error || successMsg) && (
+        <div className="toast toast-top toast-center z-[1000] animate__animated animate__fadeInDown">
+          {error && (
+            <div role="alert" className="alert alert-error shadow-lg">
+              <span>{error}</span>
+            </div>
+          )}
+          {successMsg && (
+            <div role="status" className="alert alert-success shadow-lg">
+              <span>{successMsg}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Header + month picker */}
+      <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h3 className="text-xl font-bold text-[#E4883E]">REWARDS & KPI ANALYTICS</h3>
+            <h1 className="font-erica text-3xl tracking-wide text-gold md:text-4xl">Rewards &amp; KPIs</h1>
             <button
               type="button"
               onClick={() => openInfoModal(null)}
-              className="btn btn-ghost btn-circle btn-xs text-cyan-400 hover:text-white"
+              className="btn btn-circle btn-ghost btn-sm text-gold"
               title="What do these metrics mean?"
-              aria-label="Open KPI metrics guide"
+              aria-label="Open the KPI guide"
             >
-              <FaInfoCircle className="text-base" />
+              <FaInfoCircle className="text-lg" />
             </button>
           </div>
-          <p className="text-gray-400 text-sm mt-1">
-            Platform-wide analytics across all users for bonus coin economy health, conversions, and live rules.
+          <p className="mt-1 max-w-xl text-sm text-base-content/60">
+            Platform-wide bonus coin health, conversions and the live reward rules.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <label className="text-xs text-gray-400">Reporting Month:</label>
+        <label className="flex items-center gap-2 text-xs text-base-content/60">
+          Reporting month
           <input
             type="month"
             value={selectedMonth}
-            onChange={(e) => setSelectedMonth(e.target.value)}
-            className="input input-bordered input-sm bg-gray-800 text-white border-gray-700 [&::-webkit-calendar-picker-indicator]:filter-[invert(1)]"
+            onChange={(e) => e.target.value && setSelectedMonth(e.target.value)}
+            className={`${inputClass} input-sm`}
           />
-        </div>
+        </label>
+      </header>
+
+      {/* Tabs */}
+      <div role="tablist" aria-label="Rewards sections" className="mb-6 grid grid-cols-2 gap-1 rounded-full border border-base-content/10 bg-base-200 p-1 sm:inline-grid sm:w-96">
+        {[
+          { id: "kpis", label: "KPI metrics", icon: <FaChartLine /> },
+          { id: "config", label: "Reward rules", icon: <FaSlidersH /> },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`flex items-center justify-center gap-2 rounded-full py-2 text-sm font-semibold transition-colors ${
+              activeTab === tab.id ? "bg-gold text-black shadow" : "text-base-content/60 hover:text-base-content"
+            }`}
+          >
+            {tab.icon} {tab.label}
+          </button>
+        ))}
       </div>
 
-      {/* Alerts */}
-      {error && (
-        <div className="alert alert-error mb-4 animate__animated animate__fadeInDown">
-          <span>{error}</span>
-        </div>
-      )}
-      {successMsg && (
-        <div className="alert alert-success mb-4 animate__animated animate__fadeInDown">
-          <span>{successMsg}</span>
-        </div>
-      )}
-
-      {/* Navigation Tabs */}
-      <div className="tabs tabs-boxed mb-6">
-        <button
-          className={`tab gap-2 text-base ${activeTab === "kpis" ? "bg-cyan-500 text-black font-semibold" : ""}`}
-          onClick={() => setActiveTab("kpis")}
-        >
-          <FaChartLine /> KPI Metrics
-        </button>
-        <button
-          className={`tab gap-2 text-base ${activeTab === "config" ? "bg-cyan-500 text-black font-semibold" : ""}`}
-          onClick={() => setActiveTab("config")}
-        >
-          <FaSlidersH /> Reward Rules & Config
-        </button>
-      </div>
-
-      {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          {Array(8)
-            .fill()
-            .map((_, i) => (
-              <div key={i} className="skeleton h-28 rounded-xl"></div>
+      {/* ───────── KPI metrics ───────── */}
+      {activeTab === "kpis" &&
+        (loading ? (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[...Array(8)].map((_, i) => (
+              <div key={i} className="skeleton h-36 rounded-3xl" />
             ))}
-        </div>
-      ) : activeTab === "kpis" && metrics ? (
-        <div className="space-y-6">
-          {/* Row 1: Bonus Coin Economy */}
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <h4 className="text-sm uppercase tracking-wider text-gray-400 font-semibold">
-                Bonus Coin Economy For All Users ({metrics.month})
-              </h4>
-              <button
-                type="button"
-                onClick={() => openInfoModal(null)}
-                className="text-xs text-cyan-400 hover:underline flex items-center gap-1"
-              >
-                <FaInfoCircle /> Metric Definitions
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="card p-4 bg-custom-striped border border-cyan-500/40">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-gray-400 uppercase">Issued vs Redeemed</span>
-                  <button
-                    type="button"
-                    onClick={() => openInfoModal("issued-redeemed")}
-                    className="text-gray-400 hover:text-cyan-400 transition-colors"
-                    title="Explain Issued vs Redeemed"
-                  >
-                    <FaInfoCircle className="text-sm" />
-                  </button>
-                </div>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-cyan-400">
-                    {issued.toLocaleString()}
-                  </span>
-                  <span className="text-xs text-gray-400">
-                    issued / {redeemed.toLocaleString()} spent
-                  </span>
-                </div>
-                <span className="text-xs text-green-400 mt-1">
-                  Burn rate: {burnRatePercent}% ({metrics.bonusEconomy?.premiumChaptersUnlockedWithBonus ?? 0} chapters unlocked)
-                </span>
-              </div>
-
-              <div className="card p-4 bg-custom-striped border border-rose-500/40">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-gray-400 uppercase">Outstanding Liability</span>
-                  <button
-                    type="button"
-                    onClick={() => openInfoModal("outstanding-liability")}
-                    className="text-gray-400 hover:text-rose-400 transition-colors"
-                    title="Explain Outstanding Liability"
-                  >
-                    <FaInfoCircle className="text-sm" />
-                  </button>
-                </div>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-rose-400">
-                    {(metrics.bonusEconomy?.outstandingBonusCoinBalance ?? 0).toLocaleString()}
-                  </span>
-                  <span className="text-xs text-gray-400">active coins</span>
-                </div>
-                <span className="text-xs text-gray-400 mt-1">
-                  Expired this month: {(metrics.bonusEconomy?.bonusCoinsExpired ?? 0).toLocaleString()}
-                </span>
-              </div>
-
-              <div className="card p-4 bg-custom-striped border border-amber-500/40">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-gray-400 uppercase">Routine Budget / Earner</span>
-                  <button
-                    type="button"
-                    onClick={() => openInfoModal("routine-budget")}
-                    className="text-gray-400 hover:text-[#E4883E] transition-colors"
-                    title="Explain Routine Budget / Earner"
-                  >
-                    <FaInfoCircle className="text-sm" />
-                  </button>
-                </div>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-[#E4883E]">
-                    {metrics.bonusEconomy?.routineEngagementBudgetCheck?.avgRoutineCoinsPerEarner ?? 0}
-                  </span>
-                  <span className="text-xs text-gray-400">avg coins</span>
-                </div>
-                <span className="text-xs text-gray-400 mt-1">
-                  Max single user: {metrics.bonusEconomy?.routineEngagementBudgetCheck?.maxRoutineCoinsBySingleUser ?? 0} ({metrics.bonusEconomy?.routineEngagementBudgetCheck?.routineEarnersCount ?? 0} earners)
-                </span>
-              </div>
-
-              <div className="card p-4 bg-custom-striped border border-green-500/40">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-gray-400 uppercase">Reward → Paid Conversion</span>
-                  <button
-                    type="button"
-                    onClick={() => openInfoModal("reward-conversion")}
-                    className="text-gray-400 hover:text-green-400 transition-colors"
-                    title="Explain Reward to Paid Conversion"
-                  >
-                    <FaInfoCircle className="text-sm" />
-                  </button>
-                </div>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-green-400">
-                    {metrics.monetizationAndConversion?.rewardToPaidConversionRatePercent ?? 0}%
-                  </span>
-                </div>
-                <span className="text-xs text-gray-400 mt-1">
-                  {metrics.monetizationAndConversion?.convertingRecipientsCount ?? 0} buyers / {metrics.monetizationAndConversion?.rewardRecipientsCount ?? 0} recipients
-                </span>
-              </div>
-            </div>
           </div>
+        ) : metrics ? (
+          <div className="space-y-8">
+            <section>
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-sm font-semibold uppercase tracking-wider text-base-content/60">
+                  Bonus coin economy · {metrics.month}
+                </h2>
+                <button type="button" onClick={() => openInfoModal(null)} className="flex items-center gap-1 text-xs font-semibold text-gold hover:underline">
+                  <FaInfoCircle /> Definitions
+                </button>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{economyCards.map(renderKpiCard)}</div>
+            </section>
 
-          {/* Row 2: Monetization, Referrals & Retention */}
-          <div>
-            <h4 className="text-sm uppercase tracking-wider text-gray-400 font-semibold mb-3">
-              Monetization, Referrals & Retention For All Users
-            </h4>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="card p-4 bg-gray-900 border border-gray-700">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-gray-400 uppercase">Monthly Revenue & ARPU</span>
-                  <button
-                    type="button"
-                    onClick={() => openInfoModal("revenue-arpu")}
-                    className="text-gray-400 hover:text-[#E4883E] transition-colors"
-                    title="Explain Monthly Revenue & ARPU"
-                  >
-                    <FaInfoCircle className="text-sm" />
-                  </button>
-                </div>
-                <p className="text-2xl font-bold text-[#E4883E] mt-2">
-                  ${(metrics.monetizationAndConversion?.totalRevenueUSD ?? 0).toLocaleString()}
-                </p>
-                <span className="text-xs text-gray-400 mt-1">
-                  ${metrics.monetizationAndConversion?.revenuePerActiveReaderUSD ?? 0} / active reader ({metrics.monetizationAndConversion?.purchasedCoinsPerActiveReader ?? 0} coins)
+            <section>
+              <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-base-content/60">
+                Monetization, referrals &amp; retention
+              </h2>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{growthCards.map(renderKpiCard)}</div>
+            </section>
+
+            {/* Leaderboard */}
+            <section className="overflow-hidden rounded-3xl border border-base-content/10 bg-base-200">
+              <div className="flex flex-col gap-1 border-b border-base-content/10 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <h2 className="font-erica text-xl tracking-wide text-gold">Leaderboard · {leaderboard?.month}</h2>
+                <span className="text-xs text-base-content/60">
+                  {metrics.leaderboard?.participantsCount ?? 0} participants · top 5 hold {metrics.leaderboard?.top5PointsSharePercent ?? 0}% of points
                 </span>
               </div>
-
-              <div className="card p-4 bg-gray-900 border border-gray-700">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-gray-400 uppercase">Referral Funnel</span>
-                  <button
-                    type="button"
-                    onClick={() => openInfoModal("referral-funnel")}
-                    className="text-gray-400 hover:text-cyan-400 transition-colors"
-                    title="Explain Referral Funnel"
-                  >
-                    <FaInfoCircle className="text-sm" />
-                  </button>
-                </div>
-                <p className="text-2xl font-bold text-cyan-400 mt-2">
-                  {metrics.referrals?.verifiedRegistrations ?? 0}{" "}
-                  <span className="text-sm font-normal text-gray-400">
-                    / {metrics.referrals?.totalReferralsInitiated ?? 0} signups
-                  </span>
-                </p>
-                <span className="text-xs text-gray-400 mt-1">
-                  1st Purchases: {metrics.referrals?.firstPurchases ?? 0} ({metrics.referrals?.referralToPurchaseRatePercent ?? 0}%)
-                </span>
-              </div>
-
-              <div className="card p-4 bg-gray-900 border border-gray-700">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-gray-400 uppercase">Active Readers & Completions</span>
-                  <button
-                    type="button"
-                    onClick={() => openInfoModal("active-readers")}
-                    className="text-gray-400 hover:text-white transition-colors"
-                    title="Explain Active Readers & Completions"
-                  >
-                    <FaInfoCircle className="text-sm" />
-                  </button>
-                </div>
-                <p className="text-2xl font-bold text-white mt-2">
-                  {(metrics.engagementAndRetention?.monthlyActiveReaders ?? 0).toLocaleString()}
-                </p>
-                <span className="text-xs text-gray-400 mt-1">
-                  Novels completed: {metrics.engagementAndRetention?.novelCompletionsRewarded ?? 0}
-                </span>
-              </div>
-
-              <div className="card p-4 bg-gray-900 border border-gray-700">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-gray-400 uppercase">Check-In Streak Retention</span>
-                  <button
-                    type="button"
-                    onClick={() => openInfoModal("streak-retention")}
-                    className="text-gray-400 hover:text-white transition-colors"
-                    title="Explain Check-In Streak Retention"
-                  >
-                    <FaInfoCircle className="text-sm" />
-                  </button>
-                </div>
-                <p className="text-2xl font-bold text-white mt-2">
-                  {metrics.engagementAndRetention?.usersWithActiveStreak3Plus ?? 0}{" "}
-                  <span className="text-sm font-normal text-gray-400">3+ day streak</span>
-                </p>
-                <span className="text-xs text-gray-400 mt-1">
-                  Reached 7-day streak: {metrics.engagementAndRetention?.usersReached7DayStreak ?? 0}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Row 3: Live Monthly Top-10 Leaderboard */}
-          <div className="bg-base-100 rounded-xl border border-gray-700 overflow-hidden">
-            <div className="p-4 border-b border-gray-700 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2">
-              <h4 className="font-bold text-lg text-[#E4883E]">
-                Leaderboard Rankings ({leaderboard?.month})
-              </h4>
-              <span className="text-xs text-gray-400">
-                Participants: {metrics.leaderboard?.participantsCount ?? 0} • Top-5 Share: {metrics.leaderboard?.top5PointsSharePercent ?? 0}% of points
-              </span>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="table w-full">
-                <thead className="bg-gray-800 text-gray-300 text-xs uppercase">
-                  <tr>
-                    <th>Rank</th>
-                    <th>Reader</th>
-                    <th>Points</th>
-                    <th>Premium Chapters Read</th>
-                    <th>Projected Prize</th>
-                  </tr>
-                </thead>
-                <tbody className="text-white bg-custom-striped">
-                  {(leaderboard?.rankings || []).length === 0 ? (
-                    <tr>
-                      <td colSpan="5" className="text-center py-6 text-gray-400">
-                        No leaderboard activity recorded for {selectedMonth}.
-                      </td>
+              <div className="overflow-x-auto">
+                <table className="table w-full">
+                  <thead>
+                    <tr className="border-base-content/10 text-xs uppercase text-base-content/50">
+                      <th className="pl-5">Rank</th>
+                      <th>Reader</th>
+                      <th>Points</th>
+                      <th>Premium read</th>
+                      <th className="pr-5">Projected prize</th>
                     </tr>
-                  ) : (
-                    leaderboard.rankings.map((r) => {
-                      const fallbackAvatar = `https://api.dicebear.com/9.x/bottts/svg?seed=${r.username}&backgroundColor=1f2937`;
-                      return (
+                  </thead>
+                  <tbody>
+                    {(leaderboard?.rankings || []).length === 0 ? (
+                      <tr>
+                        <td colSpan="5" className="py-12 text-center text-base-content/50">
+                          No leaderboard activity recorded for {selectedMonth}.
+                        </td>
+                      </tr>
+                    ) : (
+                      leaderboard.rankings.map((r) => (
                         <tr
                           key={r.userId}
                           onClick={() => openReaderBreakdown(r.userId)}
-                          className="border-b border-gray-700/50 hover:bg-cyan-500/10 cursor-pointer transition-colors"
-                          title="Click to view points & bonus coin breakdown"
+                          onKeyDown={(e) => e.key === "Enter" && openReaderBreakdown(r.userId)}
+                          tabIndex={0}
+                          className="cursor-pointer border-base-content/10 transition-colors hover:bg-base-300/40 focus:bg-base-300/40 focus:outline-none"
+                          title="View points and bonus coin breakdown"
                         >
-                          <td className="font-bold text-[#E4883E]">#{r.rank}</td>
+                          <td className="pl-5">
+                            <span
+                              className={`inline-flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold ${
+                                r.rank <= 3 ? "bg-gold/20 text-gold" : "bg-base-300 text-base-content/60"
+                              }`}
+                            >
+                              {r.rank}
+                            </span>
+                          </td>
                           <td>
                             <div className="flex items-center gap-3">
-                              <img
-                                src={r.avatar || fallbackAvatar}
-                                alt={r.username}
-                                className="w-8 h-8 rounded-full object-cover border border-gray-600 bg-gray-800 flex-shrink-0"
-                              />
-                              <span className="font-medium hover:text-cyan-400 transition-colors">
-                                {r.username}
-                              </span>
+                              <img src={avatarFor(r)} alt="" className="h-9 w-9 shrink-0 rounded-full border border-base-content/10 bg-base-300 object-cover" />
+                              <span className="font-semibold">{r.username}</span>
                             </div>
                           </td>
-                          <td className="text-cyan-400 font-semibold">{r.points.toLocaleString()}</td>
-                          <td>{r.uniquePremiumChaptersRead}</td>
-                          <td className="text-green-400 font-semibold">
-                            {r.prizeCoins > 0 ? `${r.prizeCoins.toLocaleString()} Bonus Coins` : "—"}
+                          <td className="font-bold tabular-nums text-violet-400">{r.points.toLocaleString()} <span className="text-xs font-normal text-base-content/50">pts</span></td>
+                          <td className="tabular-nums">{r.uniquePremiumChaptersRead}</td>
+                          <td className="pr-5">
+                            {r.prizeCoins > 0 ? (
+                              <span className="inline-flex items-center gap-1.5 font-bold text-cyan-400">
+                                <PiSparkleFill /> {r.prizeCoins.toLocaleString()}
+                              </span>
+                            ) : (
+                              <span className="text-base-content/30">—</span>
+                            )}
                           </td>
                         </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      ) : activeTab === "config" && config ? (
-        <form onSubmit={handleSaveConfig} className="space-y-6">
-          {/* General Rules & 7-Day Check-in */}
-          <div className="p-5 rounded-xl bg-custom-striped border border-gray-700 space-y-4">
-            <h4 className="text-lg font-bold text-[#E4883E]">
-              Wallet Cap & 7-Day Check-In Schedule
-            </h4>
-
-            <div className="max-w-xs">
-              <label className="label text-xs text-gray-300">
-                Max Chapter Coin Cost Eligible for Bonus Coins
-              </label>
-              <input
-                type="number"
-                min="1"
-                className="input input-bordered input-sm w-full bg-gray-800 text-white"
-                value={config.bonusChapterMaxCost}
-                onChange={(e) =>
-                  setConfig({ ...config, bonusChapterMaxCost: Number(e.target.value) || 0 })
-                }
-              />
-            </div>
-
-            <div>
-              <label className="label text-xs text-gray-300">
-                Daily Check-In Rewards (Days 1 to 7)
-              </label>
-              <div className="grid grid-cols-7 gap-2">
-                {(config.checkInSchedule || []).map((val, idx) => (
-                  <div key={idx} className="space-y-1">
-                    <span className="text-xs text-gray-400 block text-center">Day {idx + 1}</span>
-                    <input
-                      type="number"
-                      min="0"
-                      className="input input-bordered input-sm w-full text-center bg-gray-800 text-white"
-                      value={val}
-                      onChange={(e) => updateScheduleDay(idx, e.target.value)}
-                    />
-                  </div>
-                ))}
+                      ))
+                    )}
+                  </tbody>
+                </table>
               </div>
-            </div>
+            </section>
           </div>
+        ) : null)}
 
-          {/* Per-Novel Reading Milestones */}
-          <div className="p-5 rounded-xl bg-custom-striped border border-gray-700 space-y-4">
-            <div className="flex items-center justify-between">
-              <h4 className="text-lg font-bold text-[#E4883E]">Per-Novel Reading Milestones</h4>
+      {/* ───────── Reward rules ───────── */}
+      {activeTab === "config" &&
+        (configLoading ? (
+          <div className="space-y-4">
+            {[...Array(4)].map((_, i) => (
+              <div key={i} className="skeleton h-40 rounded-3xl" />
+            ))}
+          </div>
+        ) : config ? (
+          <form onSubmit={handleSaveConfig} className="space-y-6">
+            <section className={`${cardClass} space-y-5 p-5 md:p-6`}>
+              <h2 className="text-lg font-bold">Wallet cap &amp; 7-day check-in</h2>
+
+              <label className="form-control max-w-xs">
+                <span className="mb-1.5 text-sm font-semibold">Max chapter cost eligible for bonus coins</span>
+                <input
+                  type="number"
+                  min="1"
+                  className={`${inputClass} input-sm`}
+                  value={config.bonusChapterMaxCost}
+                  onChange={(e) => setConfig({ ...config, bonusChapterMaxCost: Number(e.target.value) || 0 })}
+                />
+              </label>
+
+              <div>
+                <p className="mb-2 text-sm font-semibold">Daily check-in rewards (days 1 to 7)</p>
+                <div className="grid grid-cols-4 gap-2 sm:grid-cols-7">
+                  {(config.checkInSchedule || []).map((val, idx) => (
+                    <label key={idx} className="space-y-1">
+                      <span className="block text-center text-xs text-base-content/50">Day {idx + 1}</span>
+                      <input
+                        type="number"
+                        min="0"
+                        className={`${inputClass} input-sm w-full text-center`}
+                        value={val}
+                        onChange={(e) => updateScheduleDay(idx, e.target.value)}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            <section className={`${cardClass} space-y-4 p-5 md:p-6`}>
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-bold">Per-novel reading milestones</h2>
+                <button type="button" onClick={addMilestone} className="btn btn-sm gap-1.5 rounded-full border-none bg-gold text-black hover:bg-gold/90">
+                  <FaPlus /> Add tier
+                </button>
+              </div>
+
+              {(config.readingMilestones || []).length === 0 ? (
+                <p className="text-sm text-base-content/50">No milestones yet.</p>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {config.readingMilestones.map((m, idx) => (
+                    <div key={idx} className="flex items-end gap-2 rounded-2xl border border-base-content/10 bg-base-100 p-3">
+                      <label className="flex-1">
+                        <span className="mb-1 block text-[11px] text-base-content/50">Chapters</span>
+                        <input
+                          type="number"
+                          min="1"
+                          className={`${inputClass} input-sm w-full`}
+                          value={m.chaptersRequired}
+                          onChange={(e) => updateMilestone(idx, "chaptersRequired", e.target.value)}
+                        />
+                      </label>
+                      <label className="flex-1">
+                        <span className="mb-1 flex items-center gap-1 text-[11px] text-base-content/50">
+                          <PiSparkleFill className="text-cyan-400" /> Bonus coins
+                        </span>
+                        <input
+                          type="number"
+                          min="1"
+                          className={`${inputClass} input-sm w-full`}
+                          value={m.rewardCoins}
+                          onChange={(e) => updateMilestone(idx, "rewardCoins", e.target.value)}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => removeMilestone(idx)}
+                        className="btn btn-circle btn-ghost btn-sm text-error"
+                        title="Remove milestone"
+                        aria-label="Remove milestone"
+                      >
+                        <FaTrash />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <section className={`${cardClass} space-y-3 p-5 md:p-6`}>
+                <h2 className="text-lg font-bold">Novel completion tiers</h2>
+                {COMPLETION_TIERS.map((t) =>
+                  renderRuleRow(t.label, config.novelCompletionTiers?.[t.key] ?? 0, (e) => updateNested("novelCompletionTiers", t.key, e.target.value))
+                )}
+              </section>
+
+              <section className={`${cardClass} space-y-3 p-5 md:p-6`}>
+                <h2 className="text-lg font-bold">Referral rewards &amp; cap</h2>
+                {REFERRAL_FIELDS.map((r) =>
+                  renderRuleRow(r.label, config.referralRewards?.[r.key] ?? 0, (e) => updateNested("referralRewards", r.key, e.target.value))
+                )}
+              </section>
+
+              <section className={`${cardClass} space-y-3 p-5 md:p-6`}>
+                <h2 className="text-lg font-bold">Leaderboard points</h2>
+                {POINTS_FIELDS.map((lp) =>
+                  renderRuleRow(lp.label, config.leaderboardPoints?.[lp.key] ?? 0, (e) => updateNested("leaderboardPoints", lp.key, e.target.value))
+                )}
+              </section>
+
+              <section className={`${cardClass} space-y-3 p-5 md:p-6`}>
+                <h2 className="text-lg font-bold">Monthly top-5 prizes (coins)</h2>
+                {(config.leaderboardPrizes || []).map((prize, idx) =>
+                  renderRuleRow(`Rank #${idx + 1}`, prize, (e) => updatePrizeRank(idx, e.target.value))
+                )}
+              </section>
+            </div>
+
+            <div className="sticky bottom-4 z-10 flex justify-end">
               <button
-                type="button"
-                onClick={addMilestone}
-                className="btn btn-outline btn-info btn-xs flex items-center gap-1"
+                type="submit"
+                disabled={savingConfig}
+                className="btn gap-2 rounded-full border-none bg-gold px-8 text-black shadow-xl hover:bg-gold/90"
               >
-                <FaPlus /> Add Tier
+                {savingConfig ? <span className="loading loading-spinner loading-sm" /> : <FaSave />}
+                Save reward rules
               </button>
             </div>
+          </form>
+        ) : null)}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {(config.readingMilestones || []).map((m, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-center gap-2 bg-gray-800 p-3 rounded-lg border border-gray-700"
-                >
-                  <div className="flex-1">
-                    <span className="text-[11px] text-gray-400 block">Chapters</span>
-                    <input
-                      type="number"
-                      min="1"
-                      className="input input-bordered input-xs w-full bg-gray-900 text-white"
-                      value={m.chaptersRequired}
-                      onChange={(e) => updateMilestone(idx, "chaptersRequired", e.target.value)}
-                    />
-                  </div>
-                  <div className="flex-1">
-                    <span className="text-[11px] text-gray-400 block">Bonus Coins</span>
-                    <input
-                      type="number"
-                      min="1"
-                      className="input input-bordered input-xs w-full bg-gray-900 text-white"
-                      value={m.rewardCoins}
-                      onChange={(e) => updateMilestone(idx, "rewardCoins", e.target.value)}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => removeMilestone(idx)}
-                    className="btn btn-ghost btn-xs text-red-400 mt-4"
-                    title="Remove milestone"
-                  >
-                    <FaTrash />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Novel Completion & Referral Rewards */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 rounded-xl bg-custom-striped border border-gray-700 space-y-3">
-              <h4 className="text-lg font-bold text-[#E4883E]">Novel Completion Tiers</h4>
-              {[
-                { key: "upTo50", label: "Up to 50 Chapters" },
-                { key: "from51To100", label: "51 – 100 Chapters" },
-                { key: "from101To200", label: "101 – 200 Chapters" },
-                { key: "above200", label: "Above 200 Chapters" },
-              ].map((t) => (
-                <div key={t.key} className="flex items-center justify-between gap-4">
-                  <span className="text-sm text-gray-300">{t.label}</span>
-                  <input
-                    type="number"
-                    min="0"
-                    className="input input-bordered input-sm w-28 bg-gray-800 text-white text-right"
-                    value={config.novelCompletionTiers?.[t.key] ?? 0}
-                    onChange={(e) => updateNested("novelCompletionTiers", t.key, e.target.value)}
-                  />
-                </div>
-              ))}
-            </div>
-
-            <div className="p-5 rounded-xl bg-custom-striped border border-gray-700 space-y-3">
-              <h4 className="text-lg font-bold text-[#E4883E]">Referral Rewards & Cap</h4>
-              {[
-                { key: "referrerOnRegister", label: "Referrer on Verified Signup" },
-                { key: "refereeOnRegister", label: "Referee on Verified Signup" },
-                { key: "referrerOnFirstPurchase", label: "Referrer on 1st Purchase" },
-                { key: "refereeOnFirstPurchase", label: "Referee on 1st Purchase" },
-                { key: "monthlyRegistrationCap", label: "Monthly Verified Referral Cap" },
-              ].map((r) => (
-                <div key={r.key} className="flex items-center justify-between gap-4">
-                  <span className="text-sm text-gray-300">{r.label}</span>
-                  <input
-                    type="number"
-                    min="0"
-                    className="input input-bordered input-sm w-28 bg-gray-800 text-white text-right"
-                    value={config.referralRewards?.[r.key] ?? 0}
-                    onChange={(e) => updateNested("referralRewards", r.key, e.target.value)}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Leaderboard Points & Top-5 Prizes */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 rounded-xl bg-custom-striped border border-gray-700 space-y-3">
-              <h4 className="text-lg font-bold text-[#E4883E]">Leaderboard Points Rules</h4>
-              {[
-                { key: "readPremiumChapter", label: "Read Qualified Premium Chapter" },
-                { key: "completeNovel", label: "Complete a Novel" },
-                { key: "sevenDayStreak", label: "Complete 7-Day Check-In Streak" },
-                { key: "referralRegister", label: "Verified Referral Signup" },
-                { key: "referralFirstPurchase", label: "Referral 1st Coin Purchase" },
-              ].map((lp) => (
-                <div key={lp.key} className="flex items-center justify-between gap-4">
-                  <span className="text-sm text-gray-300">{lp.label}</span>
-                  <input
-                    type="number"
-                    min="0"
-                    className="input input-bordered input-sm w-28 bg-gray-800 text-white text-right"
-                    value={config.leaderboardPoints?.[lp.key] ?? 0}
-                    onChange={(e) => updateNested("leaderboardPoints", lp.key, e.target.value)}
-                  />
-                </div>
-              ))}
-            </div>
-
-            <div className="p-5 rounded-xl bg-custom-striped border border-gray-700 space-y-3">
-              <h4 className="text-lg font-bold text-[#E4883E]">Monthly Top-5 Prize Pool (Coins)</h4>
-              {(config.leaderboardPrizes || []).map((prize, idx) => (
-                <div key={idx} className="flex items-center justify-between gap-4">
-                  <span className="text-sm text-gray-300">Rank #{idx + 1} Prize</span>
-                  <input
-                    type="number"
-                    min="0"
-                    className="input input-bordered input-sm w-28 bg-gray-800 text-white text-right"
-                    value={prize}
-                    onChange={(e) => updatePrizeRank(idx, e.target.value)}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={savingConfig}
-              className="btn bg-[#E4883E] text-black hover:bg-yellow-500 border-none px-8"
-            >
-              {savingConfig ? (
-                <span className="loading loading-spinner loading-sm"></span>
-              ) : (
-                <>
-                  <FaSave className="mr-2" /> Save Reward Configuration
-                </>
-              )}
-            </button>
-          </div>
-        </form>
-      ) : null}
-
-      {/* KPI Metrics Glossary Modal */}
-      <dialog id="kpi-info-modal" className="modal">
-        <div className="modal-box max-w-2xl bg-gray-900 border border-gray-700">
-          <div className="flex items-center justify-between pb-3 border-b border-gray-800">
+      {/* ───────── KPI guide ───────── */}
+      <dialog ref={infoModal} className="modal modal-bottom sm:modal-middle">
+        <div className="modal-box max-w-2xl rounded-t-3xl p-0 sm:rounded-3xl">
+          <div className="flex items-start justify-between gap-3 border-b border-base-content/10 px-5 py-4">
             <div>
-              <h3 className="font-bold text-lg text-[#E4883E] flex items-center gap-2">
-                <FaInfoCircle className="text-cyan-400" /> KPI Metrics Guide
+              <h3 className="flex items-center gap-2 font-erica text-xl tracking-wide text-gold">
+                <FaInfoCircle /> KPI guide
               </h3>
-              <p className="text-xs text-gray-400 mt-0.5">
-                All figures are aggregated platform-wide across every registered reader for the selected reporting month.
+              <p className="mt-0.5 text-xs text-base-content/60">
+                Every figure covers all readers, for the reporting month you picked.
               </p>
             </div>
             <form method="dialog">
-              <button className="btn btn-sm btn-circle btn-ghost text-gray-400">✕</button>
+              <button className="btn btn-circle btn-ghost btn-sm" aria-label="Close">✕</button>
             </form>
           </div>
 
-          <div className="py-4 space-y-3 max-h-[65vh] overflow-y-auto pr-1">
-            {KPI_GLOSSARY.map((item) => {
-              const isHighlighted = highlightedMetricId === item.id;
-              return (
-                <div
-                  key={item.id}
-                  id={`glossary-${item.id}`}
-                  className={`p-4 rounded-xl border transition-colors ${
-                    isHighlighted ? "bg-cyan-500/10 border-cyan-400" : "bg-gray-800/70 border-gray-700/80"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <h4 className="font-semibold text-sm text-white">{item.title}</h4>
-                    <span className="badge badge-sm badge-primary badge-outline">{item.category}</span>
+          <div className="max-h-[65vh] space-y-6 overflow-y-auto p-5">
+            {GLOSSARY_CATEGORIES.map((category) => (
+              <div key={category} className="space-y-3">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-base-content/50">{category}</h4>
+                {KPI_GLOSSARY.filter((item) => item.category === category).map((item) => (
+                  <div
+                    key={item.id}
+                    id={`glossary-${item.id}`}
+                    className={`rounded-2xl border p-4 transition-colors ${
+                      highlightedMetricId === item.id ? "border-gold bg-gold/10" : "border-base-content/10 bg-base-200"
+                    }`}
+                  >
+                    <h5 className="font-bold">{item.title}</h5>
+                    <p className="mt-1 text-sm text-base-content/80">{item.summary}</p>
+                    <ul className="mt-3 list-disc space-y-1 pl-4 text-xs text-base-content/70">
+                      {item.points.map((p) => (
+                        <li key={p}>{p}</li>
+                      ))}
+                    </ul>
+                    <p className="mt-3 rounded-xl bg-base-300/60 p-3 text-xs">
+                      <b className="text-gold">What to watch:</b> {item.tip}
+                    </p>
                   </div>
-                  <p className="text-sm text-gray-100 mt-2">{item.summary}</p>
-                  <ul className="mt-2 space-y-1 text-xs text-gray-300 list-disc pl-4">
-                    {item.points.map((p) => (
-                      <li key={p}>{p}</li>
-                    ))}
-                  </ul>
-                  <p className="mt-3 text-xs text-cyan-300">
-                    <b>What to watch:</b> {item.tip}
-                  </p>
-                </div>
-              );
-            })}
+                ))}
+              </div>
+            ))}
           </div>
 
-          <div className="modal-action mt-2">
+          <div className="flex justify-end border-t border-base-content/10 px-5 py-3">
             <form method="dialog">
-              <button className="btn btn-sm btn-outline btn-info">Got it</button>
+              <button className="btn btn-sm rounded-full border-none bg-gold text-black hover:bg-gold/90">Got it</button>
             </form>
           </div>
         </div>
-        <form method="dialog" className="modal-backdrop">
-          <button>close</button>
-        </form>
+        <form method="dialog" className="modal-backdrop"><button aria-label="Close">close</button></form>
       </dialog>
 
-      {/* Reader Points & Bonus Coins Breakdown Modal */}
-      <dialog id="reader-breakdown-modal" className="modal">
-        <div className="modal-box max-w-2xl bg-gray-900 border border-gray-700">
-          <div className="flex items-center justify-between pb-3 border-b border-gray-800">
-            <h3 className="font-bold text-lg text-gold">
-              Reader Breakdown ({selectedMonth})
-            </h3>
+      {/* ───────── Reader breakdown ───────── */}
+      <dialog ref={breakdownModal} className="modal modal-bottom sm:modal-middle">
+        <div className="modal-box max-w-2xl rounded-t-3xl p-0 sm:rounded-3xl">
+          <div className="flex items-center justify-between border-b border-base-content/10 px-5 py-4">
+            <h3 className="font-erica text-xl tracking-wide text-gold">Reader breakdown · {selectedMonth}</h3>
             <form method="dialog">
-              <button className="btn btn-sm btn-circle btn-ghost text-gray-400">✕</button>
+              <button className="btn btn-circle btn-ghost btn-sm" aria-label="Close">✕</button>
             </form>
           </div>
 
           {breakdownLoading ? (
-            <div className="py-12 flex justify-center">
-              <span className="loading loading-spinner loading-lg text-cyan-400"></span>
+            <div className="flex justify-center py-20">
+              <span className="loading loading-spinner loading-lg text-gold" />
             </div>
           ) : selectedReaderBreakdown ? (
-            <div className="py-4 space-y-5 max-h-[70vh] overflow-y-auto pr-1">
-              {/* User Header */}
-              <div className="flex items-center gap-4 p-3 rounded-xl bg-gray-800/70 border border-gray-700">
-                <img
-                  src={
-                    selectedReaderBreakdown.user.avatar ||
-                    `https://api.dicebear.com/9.x/bottts/svg?seed=${selectedReaderBreakdown.user.username}&backgroundColor=1f2937`
-                  }
-                  alt={selectedReaderBreakdown.user.username}
-                  className="w-12 h-12 rounded-full object-cover border border-gray-600"
-                />
+            <div className="max-h-[70vh] space-y-6 overflow-y-auto p-5">
+              {/* Reader */}
+              <div className={`${cardClass} flex items-center gap-4 p-4`}>
+                <img src={avatarFor(selectedReaderBreakdown.user)} alt="" className="h-12 w-12 shrink-0 rounded-full border border-base-content/10 object-cover" />
                 <div className="min-w-0 flex-1">
-                  <p className="font-bold text-white truncate">
-                    {selectedReaderBreakdown.user.username}
-                  </p>
-                  <p className="text-xs text-gray-400 truncate">
-                    {selectedReaderBreakdown.user.email}
-                  </p>
+                  <p className="truncate font-bold">{selectedReaderBreakdown.user.username}</p>
+                  <p className="truncate text-xs text-base-content/60">{selectedReaderBreakdown.user.email}</p>
                 </div>
-                <div className="text-right text-xs">
-                  <p className="text-cyan-400 font-semibold">
-                    {selectedReaderBreakdown.user.bonusCoins} Bonus
+                <div className="space-y-0.5 text-right text-sm font-bold">
+                  <p className="flex items-center justify-end gap-1.5 text-cyan-400">
+                    {selectedReaderBreakdown.user.bonusCoins.toLocaleString()} <PiSparkleFill />
                   </p>
-                  <p className="text-gold font-semibold">
-                    {selectedReaderBreakdown.user.purchasedCoins} Purchased
+                  <p className="flex items-center justify-end gap-1.5 text-gold">
+                    {selectedReaderBreakdown.user.purchasedCoins.toLocaleString()} <GiTwoCoins />
                   </p>
                 </div>
               </div>
 
-              {/* Points Summary */}
+              {/* Summary */}
               <div className="grid grid-cols-3 gap-3 text-center">
-                <div className="p-3 rounded-xl bg-gray-800 border border-gray-700">
-                  <p className="text-xs text-gray-400">Total Points</p>
-                  <p className="text-xl font-bold text-cyan-400 mt-1">
-                    {selectedReaderBreakdown.leaderboard.points}
-                  </p>
+                <div className={`${cardClass} p-3`}>
+                  <p className="text-xs text-base-content/50">Total points</p>
+                  <p className="mt-1 text-xl font-bold tabular-nums text-violet-400">{selectedReaderBreakdown.leaderboard.points}</p>
                 </div>
-                <div className="p-3 rounded-xl bg-gray-800 border border-gray-700">
-                  <p className="text-xs text-gray-400">Chapters Read</p>
-                  <p className="text-xl font-bold text-white mt-1">
-                    {selectedReaderBreakdown.leaderboard.uniquePremiumChaptersRead}
-                  </p>
+                <div className={`${cardClass} p-3`}>
+                  <p className="text-xs text-base-content/50">Chapters read</p>
+                  <p className="mt-1 text-xl font-bold tabular-nums">{selectedReaderBreakdown.leaderboard.uniquePremiumChaptersRead}</p>
                 </div>
-                <div className="p-3 rounded-xl bg-gray-800 border border-gray-700">
-                  <p className="text-xs text-gray-400">Bonus Earned</p>
-                  <p className="text-xl font-bold text-green-400 mt-1">
-                    +{selectedReaderBreakdown.bonusCoins.totalEarnedInMonth}
+                <div className={`${cardClass} p-3`}>
+                  <p className="text-xs text-base-content/50">Bonus earned</p>
+                  <p className="mt-1 flex items-center justify-center gap-1 text-xl font-bold tabular-nums text-cyan-400">
+                    <PiSparkleFill className="text-base" /> {selectedReaderBreakdown.bonusCoins.totalEarnedInMonth}
                   </p>
                 </div>
               </div>
 
-              {/* Leaderboard Points Breakdown */}
+              {/* Points breakdown */}
               <div>
-                <h4 className="text-sm font-semibold text-gray-300 mb-2">
-                  Leaderboard Points Breakdown
-                </h4>
+                <h4 className="mb-2 text-sm font-semibold">Leaderboard points</h4>
                 {(selectedReaderBreakdown.leaderboard.pointsByActivity || []).length === 0 ? (
-                  <p className="text-xs text-gray-500">
-                    No leaderboard points earned in {selectedMonth}.
-                  </p>
+                  <p className="text-sm text-base-content/50">No leaderboard points earned in {selectedMonth}.</p>
                 ) : (
-                  <div className="space-y-2">
+                  <ul className="space-y-2">
                     {selectedReaderBreakdown.leaderboard.pointsByActivity.map((item) => (
-                      <div
-                        key={item.activity}
-                        className="flex items-center justify-between p-2.5 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-sm"
-                      >
-                        <div>
-                          <span className="font-medium text-white">{item.label}</span>
+                      <li key={item.activity} className="flex items-center justify-between gap-3 rounded-xl border border-violet-500/30 bg-violet-500/10 p-3 text-sm">
+                        <span>
+                          <span className="font-medium">{item.label}</span>
                           {item.count !== null && (
-                            <span className="text-xs text-gray-400 ml-2">
-                              ({item.count} × {item.pointsPerEvent} pts)
-                            </span>
+                            <span className="ml-2 text-xs text-base-content/50">({item.count} × {item.pointsPerEvent} pts)</span>
                           )}
-                        </div>
-                        <span className="font-bold text-cyan-400">
-                          +{item.totalPoints} pts
                         </span>
-                      </div>
+                        <span className="shrink-0 font-bold text-violet-400">{item.totalPoints} pts</span>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 )}
               </div>
 
-              {/* Books & Chapters Read */}
+              {/* Books */}
               <div>
-                <h4 className="text-sm font-semibold text-gray-300 mb-2">
-                  Books & Chapters Read
-                </h4>
+                <h4 className="mb-2 text-sm font-semibold">Books &amp; chapters read</h4>
                 {(selectedReaderBreakdown.readingDetails || []).length === 0 ? (
-                  <p className="text-xs text-gray-500">
-                    No qualified premium chapters recorded.
-                  </p>
+                  <p className="text-sm text-base-content/50">No qualified premium chapters recorded.</p>
                 ) : (
                   <div className="space-y-3">
                     {selectedReaderBreakdown.readingDetails.map((book) => (
-                      <div
-                        key={book.bookId}
-                        className="p-3 rounded-xl bg-gray-800/60 border border-gray-700/80 space-y-2"
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            {book.bookImage && (
-                              <img
-                                src={book.bookImage}
-                                alt={book.title}
-                                className="w-8 h-11 rounded object-cover flex-shrink-0"
-                              />
-                            )}
-                            <div className="min-w-0">
-                              <p className="text-sm font-semibold text-white truncate">
-                                {book.title}
-                              </p>
-                              <p className="text-[11px] text-gray-400">
-                                {book.chaptersCount}{' '}
-                                {book.chaptersCount === 1 ? 'chapter' : 'chapters'} recorded
-                              </p>
-                            </div>
+                      <div key={book.bookId} className={`${cardClass} space-y-3 p-3`}>
+                        <div className="flex items-center gap-3">
+                          {book.bookImage && <img src={book.bookImage} alt="" className="h-12 w-9 shrink-0 rounded-lg object-cover" />}
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold">{book.title}</p>
+                            <p className="text-xs text-base-content/50">
+                              {book.chaptersCount} {book.chaptersCount === 1 ? "chapter" : "chapters"} recorded
+                            </p>
                           </div>
                         </div>
-
-                        <div className="flex flex-wrap gap-1.5 pt-1">
+                        <div className="flex flex-wrap gap-1.5">
                           {book.chapters.map((ch) => (
                             <span
                               key={ch._id}
-                              title={`${ch.title} (${ch.isLocked ? `Locked • ${ch.coinCost} coins` : 'Free'})`}
-                              className={`px-2 py-0.5 rounded text-[11px] font-medium border ${
+                              title={`${ch.title} (${ch.isLocked ? `Locked • ${ch.coinCost} coins` : "Free"})`}
+                              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
                                 ch.isLocked
-                                  ? 'bg-rose-500/10 text-rose-300 border-rose-500/40' // Locked chapters styled in rose color
-                                  : 'bg-blue-500/10 text-blue-300 border-blue-500/40' // Unlocked chapters styled in blue color
+                                  ? "border-rose-500/40 bg-rose-500/10 text-rose-300"
+                                  : "border-sky-500/40 bg-sky-500/10 text-sky-300"
                               }`}
                             >
                               Ch. {ch.chapterNo}
@@ -1014,77 +886,52 @@ function AdminRewards() {
                 )}
               </div>
 
-              {/* Bonus Coins by Source */}
+              {/* Bonus by source */}
               <div>
-                <h4 className="text-sm font-semibold text-gray-300 mb-2">
-                  Bonus Coins Earned by Source
-                </h4>
+                <h4 className="mb-2 text-sm font-semibold">Bonus coins by source</h4>
                 {selectedReaderBreakdown.bonusCoins.bySource.length === 0 ? (
-                  <p className="text-xs text-gray-500">No bonus coins earned in {selectedMonth}.</p>
+                  <p className="text-sm text-base-content/50">No bonus coins earned in {selectedMonth}.</p>
                 ) : (
-                  <div className="space-y-2">
+                  <ul className="space-y-2">
                     {selectedReaderBreakdown.bonusCoins.bySource.map((s) => (
-                      <div
-                        key={s.source}
-                        className="flex items-center justify-between p-2.5 rounded-lg bg-gray-800/60 border border-gray-700/60 text-sm"
-                      >
-                        <div>
-                          <span className="font-medium text-white">
-                            {s.source.replaceAll("_", " ")}
-                          </span>
-                          <span className="text-xs text-gray-400 ml-2">
-                            ({s.count} {s.count === 1 ? "time" : "times"})
-                          </span>
-                        </div>
-                        <span className="font-bold text-green-400">+{s.totalCoins} coins</span>
-                      </div>
+                      <li key={s.source} className="flex items-center justify-between gap-3 rounded-xl border border-base-content/10 bg-base-200 p-3 text-sm">
+                        <span>
+                          <span className="font-medium capitalize">{s.source.replaceAll("_", " ")}</span>
+                          <span className="ml-2 text-xs text-base-content/50">({s.count} {s.count === 1 ? "time" : "times"})</span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1 font-bold text-cyan-400">
+                          +{s.totalCoins} <PiSparkleFill />
+                        </span>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 )}
               </div>
 
-              {/* Recent Bonus Credit Log */}
+              {/* Credit log */}
               {selectedReaderBreakdown.bonusCoins.recentEntries.length > 0 && (
                 <div>
-                  <h4 className="text-sm font-semibold text-gray-300 mb-2">
-                    Recent Credit Log
-                  </h4>
-                  <div className="divide-y divide-gray-800 border border-gray-800 rounded-lg overflow-hidden">
+                  <h4 className="mb-2 text-sm font-semibold">Recent credit log</h4>
+                  <ul className={`${cardClass} divide-y divide-base-content/10 overflow-hidden`}>
                     {selectedReaderBreakdown.bonusCoins.recentEntries.map((entry) => (
-                      <div
-                        key={entry._id}
-                        className="p-2.5 flex items-center justify-between gap-3 bg-gray-800/30 text-xs"
-                      >
+                      <li key={entry._id} className="flex items-center justify-between gap-3 p-3 text-xs">
                         <div className="min-w-0">
-                          <p className="text-gray-200 truncate">
-                            {entry.description || entry.source}
-                          </p>
-                          <p className="text-gray-500 mt-0.5">
-                            {new Date(entry.createdAt).toLocaleString()}
-                          </p>
+                          <p className="truncate text-sm">{entry.description || entry.source}</p>
+                          <p className="mt-0.5 text-base-content/50">{new Date(entry.createdAt).toLocaleString()}</p>
                         </div>
-                        <span className="font-bold text-green-400 whitespace-nowrap">
-                          +{entry.amount}
+                        <span className="flex shrink-0 items-center gap-1 text-sm font-bold text-cyan-400">
+                          +{entry.amount} <PiSparkleFill />
                         </span>
-                      </div>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 </div>
               )}
             </div>
           ) : null}
-
-          <div className="modal-action mt-2">
-            <form method="dialog">
-              <button className="btn btn-sm btn-outline">Close</button>
-            </form>
-          </div>
         </div>
-        <form method="dialog" className="modal-backdrop">
-          <button>close</button>
-        </form>
+        <form method="dialog" className="modal-backdrop"><button aria-label="Close">close</button></form>
       </dialog>
-
     </main>
   );
 }
