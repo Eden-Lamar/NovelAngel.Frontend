@@ -1,165 +1,149 @@
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
 import * as yup from "yup";
-import { FaRegEyeSlash, FaRegEye  } from "react-icons/fa";
+import { FaRegEyeSlash, FaRegEye } from "react-icons/fa";
 import { Link } from "react-router-dom";
-import { useState, useEffect } from "react";
-// import { useNavigate } from "react-router-dom";
 import api from "../../api/axios";
-import 'animate.css';
 import { useAuth } from "../../context/AuthContext";
 
-
-
+const LOGO_URL = "https://novel-angel.s3.sa-east-1.amazonaws.com/novelangelNewLogoCompressedNB.png";
 
 const loginSchema = yup.object().shape({
-	email: yup.string().email("Invalid email").required("Email is required"),
-	password: yup
-		.string()
-		.required("Password is required")
-		.min(8, "Password must be at least 8 characters long"),
-	// role: yup
-	// 	.string()
-	// 	.required("Please enter role"),
+  email: yup.string().email("Invalid email").required("Email is required"),
+  password: yup
+    .string()
+    .required("Password is required")
+    .min(8, "Password must be at least 8 characters long"),
 });
 
+const inputClass = "input input-bordered w-full rounded-xl bg-base-100 focus:border-gold focus:outline-none";
+
 const AdminLogin = () => {
-	// const navigate = useNavigate()
-	const { login, authError, clearAuth } = useAuth();
+  const { login, authError, clearAuth } = useAuth();
 
-	const { register, handleSubmit, formState: { errors } } = useForm({
-		resolver: yupResolver(loginSchema),
-	});
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm({
+    resolver: yupResolver(loginSchema),
+  });
 
-	const [showPassword, setShowPassword] = useState(false);
-	const [loginError, setLoginError] = useState(null);
-	const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [loginError, setLoginError] = useState(null);
+  const [loading, setLoading] = useState(false);
 
+  const onSubmit = async (data) => {
+    setLoading(true);
+    setLoginError(null);
 
+    try {
+      const response = await api.post("/user/login", data);
+      // Extract token from response headers
+      const token = response.headers["authorization"]?.split(" ")[1];
 
+      if (token) {
+        login({ token }); // Save token in AuthContext and localStorage
+      } else {
+        setLoginError("Authentication failed. No token received.");
+      }
+    } catch (error) {
+      setLoginError(error.response?.data?.error || "Login failed. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
-	const onSubmit = async (data) => {
-		setLoading(true)
-		setLoginError(null); // Clear previous errors
+  // Run clearAuth only once when this component mounts
+  useEffect(() => {
+    clearAuth();
+  }, [clearAuth]);
 
-		try {
-			const response = await api.post("/user/login", data);
-			const token = response.headers["authorization"]?.split(" ")[1];
+  // Auto-dismiss the login error
+  useEffect(() => {
+    if (!loginError) return;
+    const timer = setTimeout(() => setLoginError(null), 5000);
+    return () => clearTimeout(timer);
+  }, [loginError]);
 
-			console.log(response);
-			// Extract token from response headers
-			// console.log(`TOKEN ${token}`);
+  const errorMessage = loginError || authError;
 
-			if (token) {
-			  login({ token }); // Save token in AuthContext and localStorage
-			} else {
-				setLoginError("Authentication failed. No token received.");
-				// console.log(loginError);
-			}
-		} catch (error) {
-			setLoginError(error.response?.data?.error || "Login failed. Please try again.");
-			// console.log(loginError);
-		}finally {
-			setLoading(false); // Hide spinner
-		}
-	};
+  return (
+    <div className="relative flex min-h-screen items-center justify-center bg-admin-login-img bg-cover bg-center p-4">
+      <div className="absolute inset-0 bg-black/85" />
 
+      {errorMessage && (
+        <div className="toast toast-top toast-center z-20">
+          <div role="alert" className="alert alert-error rounded-2xl text-sm">
+            <span>{errorMessage}</span>
+          </div>
+        </div>
+      )}
 
-		// Run clearAuth only once when this component mounts
-		useEffect(() => {
-			clearAuth(); 
-		}, [clearAuth]);
+      <form
+        onSubmit={handleSubmit(onSubmit)}
+        noValidate
+        className="relative z-10 w-full max-w-md space-y-5 rounded-3xl border border-base-content/10 bg-base-200/90 p-6 shadow-2xl backdrop-blur sm:p-8"
+      >
+        <div className="text-center">
+          <img src={LOGO_URL} alt="Novel Angel" className="mx-auto h-16 w-auto object-contain" />
+          <h1 className="mt-3 font-erica text-3xl tracking-wide text-gold">Admin login</h1>
+          <p className="mt-1 text-sm text-base-content/60">Welcome back. Sign in to the dashboard.</p>
+        </div>
 
-		// Handle login error timeout separately
-		useEffect(() => {
-			if (loginError) {
-				const timer = setTimeout(() => setLoginError(null), 5000);
-				return () => clearTimeout(timer);
-			}
-		}, [loginError]);
+        <div>
+          <label htmlFor="email" className="mb-1.5 block text-sm font-semibold">Email</label>
+          <input
+            id="email"
+            type="email"
+            autoComplete="email"
+            className={`${inputClass} ${errors.email ? "input-error" : ""}`}
+            {...register("email")}
+          />
+          {errors.email && <p className="mt-1 text-xs text-error">{errors.email.message}</p>}
+        </div>
 
-	return (
-		<div className="relative h-screen bg-admin-login-img bg-cover bg-center md:bg-contain">
+        <div>
+          <label htmlFor="password" className="mb-1.5 block text-sm font-semibold">Password</label>
+          <div className="relative">
+            <input
+              id="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              className={`${inputClass} pr-12 ${errors.password ? "input-error" : ""}`}
+              {...register("password")}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-lg text-base-content/60 hover:text-base-content"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+            >
+              {showPassword ? <FaRegEye /> : <FaRegEyeSlash />}
+            </button>
+          </div>
+          {errors.password && <p className="mt-1 text-xs text-error">{errors.password.message}</p>}
+        </div>
 
+        <button
+          type="submit"
+          disabled={loading}
+          className="btn w-full gap-2 rounded-full border-none bg-gold text-base font-bold text-black hover:bg-gold/90 disabled:bg-base-300 disabled:text-base-content/40"
+        >
+          {loading && <span className="loading loading-spinner loading-sm" />}
+          {loading ? "Signing in..." : "Log in"}
+        </button>
 
-			<div className="absolute inset-0 bg-black opacity-80"></div>
-
-			<div className={`absolute mt-3 w-full flex justify-center animate__animated  ${loginError || authError ? "block animate__fadeInDown" : "hidden"}`}>
-				<div role="alert" className="alert alert-error w-1/2">
-				<svg
-					className="h-6 w-6 shrink-0 stroke-current"
-					fill="none"
-					viewBox="0 0 24 24">
-					<path
-					strokeLinecap="round"
-					strokeLinejoin="round"
-					strokeWidth="2"
-					d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
-				</svg>
-				<span>{loginError || authError }</span>
-				</div>
-			</div>
-
-				<div className="relative z-10 flex items-center justify-center h-full">
-					<form onSubmit={handleSubmit(onSubmit)} className="backdrop-blur-sm bg-black/30 min-h-[50%] w-11/12 md:w-1/3 p-5 rounded-lg">
-						<h1 className="text-white mb-4">Admin Login</h1>
-						
-						<div className="relative mb-4">
-							<label htmlFor="email" className="absolute left-3 top-2 transition-all duration-200 ease-in-out transform text-zinc-500 pointer-events-none focus:p-1 font-semibold">Email</label>
-
-							<input
-								type="text"
-								{...register("email")}
-								className="w-full p-2 border rounded text-black outline-none bg-slate-200 pt-3"
-
-								onFocus={(e) => e.target.previousSibling.classList.add('active')}
-								onBlur={(e) => {
-									if (!e.target.value) {
-										e.target.previousSibling.classList.remove('active');
-									}
-								}}
-							/>
-							{errors.email && <p className="text-sm text-red-500">{errors.email.message}</p>}
-						</div>
-						
-						<div className="relative mb-4">
-							<label htmlFor="password" className="absolute left-3 top-2 transition-all duration-200 ease-in-out transform text-zinc-500 pointer-events-none focus:p-1 font-semibold">Password</label>
-
-							<input
-								type={showPassword ? "text" : "password"}
-								{...register("password")}
-								className="w-full p-2 border rounded text-black outline-none bg-slate-200 pt-3"
-
-								onFocus={(e) => e.target.previousSibling.classList.add('active')}
-								onBlur={(e) => {
-									if (!e.target.value) {
-										e.target.previousSibling.classList.remove('active');
-									}
-								}}
-							/>
-							{/* Eye Icon */}
-						<div className="absolute right-3 top-3 cursor-pointer text-black text-lg" onClick={() => setShowPassword(!showPassword)}>
-							{showPassword ? <FaRegEye /> : <FaRegEyeSlash />}
-						</div>
-							{errors.password && <p className="text-sm text-red-500">{errors.password.message}</p>}
-						</div>
-							
-						<div>
-						<button
-							type="submit" // Ensure the button triggers the form submission
-							className="btn btn-outline w-full btn-info"
-							disabled={loading} // Disable the button while loading
-						>
-								<span className={loading ? "loading loading-spinner" : "hidden"}></span>
-								Login
-							</button>
-						</div>
-
-						<p className="mt-6 text-sm">Don&apos;t have an account? <Link to="/register" className="text-blue-500"> Sign up</Link> </p>
-					</form>
-				</div>
-		</div>
-	);
-}
+        <p className="text-center text-sm text-base-content/60">
+          Don&apos;t have an account?{" "}
+          <Link to="/register" className="font-semibold text-gold hover:underline">
+            Sign up
+          </Link>
+        </p>
+      </form>
+    </div>
+  );
+};
 
 export default AdminLogin;
