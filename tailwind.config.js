@@ -1,6 +1,5 @@
-/* @type {import('tailwindcss').Config}  */
+/** @type {import('tailwindcss').Config} */
 import daisyui from "daisyui"
-
 
 export default {
   content: [
@@ -16,10 +15,11 @@ export default {
         'admin-login-img': "url('/assets/download.jfif')"
       },
       colors: {
-        gold: '#E4883E', // Define your gold color here
+        gold: '#E4883E',
       },
       fontFamily: {
         vibes: ['"Great Vibes"', 'cursive'],
+        erica: ['"Erica One"', 'sans-serif'],
       },
     },
   },
@@ -32,4 +32,3 @@ export default {
     daisyui,
   ],
 }
-
