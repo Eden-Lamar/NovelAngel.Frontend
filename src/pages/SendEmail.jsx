@@ -223,8 +223,8 @@ function SendEmail() {
       )}
 
       <header className="mb-6">
-        <h1 className="flex items-center gap-3 font-erica text-3xl tracking-wide text-gold md:text-4xl">
-          <MdEmail /> Send email
+        <h1 className="flex items-center gap-3 font-erica text-4xl tracking-wide text-gold md:text-5xl">
+          <MdEmail /> Send Email
         </h1>
         <p className="mt-1 text-sm text-base-content/60">
           Write a branded email to one reader or to everyone, and watch it take shape on the right.
