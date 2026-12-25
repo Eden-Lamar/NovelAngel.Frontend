@@ -1,4 +1,3 @@
-import PropTypes from "prop-types";
 import { useForm, Controller } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
 import * as yup from "yup";
@@ -50,14 +49,6 @@ function Field({ label, htmlFor, error, hint, children }) {
   );
 }
 
-Field.propTypes = {
-  label: PropTypes.node,
-  htmlFor: PropTypes.string,
-  error: PropTypes.string,
-  hint: PropTypes.node,
-  children: PropTypes.node,
-};
-
 // Two-option switch, e.g. Public / Admin only
 function Segmented({ value, onChange, options }) {
   return (
@@ -76,18 +67,6 @@ function Segmented({ value, onChange, options }) {
     </div>
   );
 }
-
-Segmented.propTypes = {
-  value: PropTypes.any,
-  onChange: PropTypes.func.isRequired,
-  options: PropTypes.arrayOf(
-    PropTypes.shape({
-      value: PropTypes.any,
-      label: PropTypes.node,
-      activeClass: PropTypes.string,
-    })
-  ).isRequired,
-};
 
 // Tag chips: tap to toggle, or type your own and press Enter
 function TagPicker({ value, onChange }) {
@@ -142,11 +121,6 @@ function TagPicker({ value, onChange }) {
     </div>
   );
 }
-
-TagPicker.propTypes = {
-  value: PropTypes.string,
-  onChange: PropTypes.func.isRequired,
-};
 
 function CreateBook() {
   const {
