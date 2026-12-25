@@ -176,7 +176,7 @@ function Books() {
       {/* Header */}
       <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="font-erica text-3xl tracking-wide text-gold md:text-4xl">
+          <h1 className="font-erica text-4xl tracking-wide text-gold md:text-5xl">
             {isAutoUnlockFilter ? "Auto-unlocking books" : "All books"}
           </h1>
           <p className="mt-1 text-sm text-base-content/60">
