@@ -159,7 +159,7 @@ function Profile() {
         </div>
       )}
 
-      <h1 className="mb-6 font-erica text-3xl tracking-wide text-gold md:text-4xl">My profile</h1>
+      <h1 className="mb-6 font-erica text-4xl tracking-wide text-gold md:text-5xl">My profile</h1>
 
       <div className="space-y-6">
         {/* Header card */}
