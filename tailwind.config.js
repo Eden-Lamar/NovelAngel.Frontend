@@ -11,8 +11,8 @@ export default {
     extend: {
       backgroundImage: {
         'custom-striped': 'repeating-linear-gradient(-45deg, transparent, transparent 14px, rgba(0, 0, 0, 0.3) 14px, rgba(0, 0, 0, 0.3) 15px)',
-        'admin-register-img': "url('/assets/download (1).jfif')",
-        'admin-login-img': "url('/assets/download.jfif')"
+        'admin-register-img': "url('https://novel-angel.s3.sa-east-1.amazonaws.com/Novel+Angel+Admin+register+background+imge.jpeg')",
+        'admin-login-img': "url('https://novel-angel.s3.sa-east-1.amazonaws.com/Novel+Angel+Admin+login+background+imge.jpeg')"
       },
       colors: {
         gold: '#E4883E',
