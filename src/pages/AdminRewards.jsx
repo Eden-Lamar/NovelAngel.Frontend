@@ -434,7 +434,7 @@ function AdminRewards() {
       <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="font-erica text-3xl tracking-wide text-gold md:text-4xl">Rewards &amp; KPIs</h1>
+            <h1 className="font-erica text-4xl tracking-wide text-gold md:text-5xl">Rewards &amp; KPIs</h1>
             <button
               type="button"
               onClick={() => openInfoModal(null)}
