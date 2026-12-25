@@ -202,7 +202,7 @@ function Customers() {
       )}
 
       <header className="mb-6">
-        <h1 className="font-erica text-3xl tracking-wide text-gold md:text-4xl">Customers</h1>
+        <h1 className="font-erica text-4xl tracking-wide text-gold md:text-5xl">Customers</h1>
         <p className="mt-1 text-sm text-base-content/60">
           {pagination.total.toLocaleString()} registered {pagination.total === 1 ? "user" : "users"}
         </p>
