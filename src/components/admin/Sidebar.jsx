@@ -30,12 +30,13 @@ const panelIcon = (collapsed) => (
   </svg>
 );
 
-// Saved choice (storage can be unavailable, so always guard it)
+// Saved choice, defaulting to collapsed when nothing is saved yet
+// (storage can be unavailable, so always guard it)
 const loadCollapsed = () => {
   try {
-    return localStorage.getItem(COLLAPSED_KEY) === "true";
+    return localStorage.getItem(COLLAPSED_KEY) !== "false";
   } catch {
-    return false;
+    return true;
   }
 };
 
