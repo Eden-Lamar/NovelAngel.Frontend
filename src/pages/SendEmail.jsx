@@ -1,5 +1,7 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
+import ReactQuill from "react-quill";
+import "react-quill/dist/quill.snow.css";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import { MdEmail, MdSend, MdAdd, MdDeleteOutline, MdVisibility } from "react-icons/md";
@@ -26,16 +28,79 @@ const TITLE_TOOLS = [
   { key: "brTitle", label: "Line break", snippet: "<br>", tone: "text-base-content/70" },
 ];
 
-const BODY_TOOLS = [
-  { key: "boldBody", label: "Bold", snippet: '<strong style="color:#F5F2EA;">text</strong>', tone: "text-base-content/80" },
-  { key: "goldBody", label: "Gold", snippet: '<span style="color:#E4883E;">text</span>', tone: "text-gold" },
-  {
-    key: "linkBody",
-    label: "Link",
-    snippet: '<a href="https://novelangel.com" style="color:#38BDF8;text-decoration:underline;">Link text</a>',
-    tone: "text-sky-400",
-  },
-];
+// Colours offered in the editor's colour picker (gold first)
+const BODY_COLORS = ["#E4883E", "#F5F2EA", "#38BDF8", "#A4A8BD"];
+
+const QUILL_MODULES = {
+  toolbar: [
+    ["bold", "italic", "underline"],
+    [{ color: BODY_COLORS }],
+    ["link"],
+    [{ list: "ordered" }, { list: "bullet" }],
+    ["clean"],
+  ],
+};
+const QUILL_FORMATS = ["bold", "italic", "underline", "color", "link", "list", "bullet"];
+
+const EDITOR_CSS = `
+.email-editor .ql-toolbar.ql-snow { border: 0; border-bottom: 1px solid oklch(var(--bc) / 0.1); background: oklch(var(--b2)); border-radius: 1rem 1rem 0 0; padding: 8px 12px; }
+.email-editor .ql-container.ql-snow { border: 0; background: #0A0C14; border-radius: 0 0 1rem 1rem; font-family: Helvetica, Arial, sans-serif; font-size: 15px; }
+.email-editor .ql-editor { min-height: 12rem; padding: 16px 18px; line-height: 1.75; color: #A4A8BD; }
+.email-editor .ql-editor p, .email-editor .ql-editor ul, .email-editor .ql-editor ol { margin: 0 0 14px; }
+.email-editor .ql-editor.ql-blank::before { left: 18px; right: 18px; color: #6C7188; font-style: normal; }
+.email-editor .ql-editor strong { color: #F5F2EA; }
+.email-editor .ql-editor a { color: #38BDF8; text-decoration: underline; }
+.email-editor .ql-editor span[style*="color"] strong, .email-editor .ql-editor span[style*="color"] a { color: inherit; }
+.email-editor .ql-snow .ql-stroke { stroke: oklch(var(--bc) / 0.65); }
+.email-editor .ql-snow .ql-fill { fill: oklch(var(--bc) / 0.65); }
+.email-editor .ql-snow .ql-picker { color: oklch(var(--bc) / 0.65); }
+.email-editor .ql-snow .ql-picker-options { background: oklch(var(--b3)); border-color: oklch(var(--bc) / 0.15); border-radius: 0.75rem; }
+.email-editor .ql-snow.ql-toolbar button:hover .ql-stroke, .email-editor .ql-snow.ql-toolbar button.ql-active .ql-stroke, .email-editor .ql-snow .ql-picker-label:hover .ql-stroke { stroke: #E4883E; }
+.email-editor .ql-snow.ql-toolbar button:hover .ql-fill, .email-editor .ql-snow.ql-toolbar button.ql-active .ql-fill { fill: #E4883E; }
+.email-editor .ql-snow .ql-tooltip { background: oklch(var(--b3)); color: oklch(var(--bc)); border: 1px solid oklch(var(--bc) / 0.15); border-radius: 0.75rem; box-shadow: 0 10px 30px rgb(0 0 0 / 0.4); }
+.email-editor .ql-snow .ql-tooltip input[type="text"] { background: oklch(var(--b1)); color: oklch(var(--bc)); border: 1px solid oklch(var(--bc) / 0.2); border-radius: 0.5rem; }
+.email-editor .ql-snow .ql-tooltip a.ql-action, .email-editor .ql-snow .ql-tooltip a.ql-remove, .email-editor .ql-snow .ql-tooltip a { color: #E4883E; }
+.email-editor:focus-within { border-color: #E4883E; }
+`;
+
+const hasText = (html) => html.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim() !== "";
+
+// Turns the editor's HTML into email-safe HTML with inline styles, so the
+// live preview and the sent email look exactly the same.
+const toEmailHtml = (html) => {
+  if (!html || !hasText(html)) return "";
+  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, "text/html");
+  const root = doc.body.firstElementChild;
+
+  root.querySelectorAll("p").forEach((p) => {
+    if (!p.textContent.trim()) p.remove(); // blank lines: spacing comes from the paragraph margin
+    else p.setAttribute("style", "margin:0 0 14px;");
+  });
+  root.querySelectorAll("ul, ol").forEach((el) => el.setAttribute("style", "margin:0 0 14px;padding-left:22px;"));
+  root.querySelectorAll("li").forEach((el) => el.setAttribute("style", "margin:0 0 6px;"));
+
+  // A colour picked in the editor always wins over our defaults. Work these out
+  // first, because the defaults we add below would otherwise look like picked colours.
+  const colourOf = (el) => {
+    if (el.style.color) return el.style.color;
+    const up = el.parentElement?.closest('[style*="color"]');
+    if (up && up !== root && up.style.color) return up.style.color;
+    const down = el.querySelector('[style*="color"]');
+    return down ? down.style.color : "";
+  };
+  const strongs = [...root.querySelectorAll("strong")].map((el) => [el, colourOf(el)]);
+  const links = [...root.querySelectorAll("a")].map((el) => [el, colourOf(el)]);
+
+  strongs.forEach(([el, colour]) => {
+    if (!colour) el.style.color = "#F5F2EA";
+  });
+  links.forEach(([el, colour]) => {
+    el.style.color = colour || "#38BDF8";
+    el.style.textDecoration = "underline";
+  });
+
+  return root.innerHTML;
+};
 
 const cardClass = "rounded-3xl border border-base-content/10 bg-base-200 p-5 md:p-6";
 const inputClass = "input input-bordered w-full rounded-xl focus:border-gold focus:outline-none";
@@ -105,7 +170,7 @@ function SendEmail() {
       return;
     }
 
-    if (!form.subject.trim() || !form.title.trim() || !form.body.trim()) {
+    if (!form.subject.trim() || !form.title.trim() || !hasText(form.body)) {
       setError("Subject, title, and body are required.");
       return;
     }
@@ -136,7 +201,7 @@ function SendEmail() {
       topLabel: form.topLabel.trim() || "Announcement",
       eyebrow: form.eyebrow.trim() || "NOVEL ANGEL UPDATE",
       title: form.title.trim(),
-      body: form.body,
+      body: toEmailHtml(form.body),
       details: validDetails,
       ctaText: form.ctaText.trim() || undefined,
       ctaUrl: form.ctaUrl.trim() || undefined,
@@ -164,25 +229,8 @@ function SendEmail() {
     }
   };
 
-  // Plain-text newlines for the live preview (mirrors the backend)
-  const getPreviewBodyHtml = () => {
-    if (!form.body.trim()) {
-      return `<p style="margin:0;color:#6C7188;">Your email body message will appear here...</p>`;
-    }
-    const hasHtmlTags = /<[a-z][\s\S]*>/i.test(form.body);
-    if (hasHtmlTags) return form.body;
-    return form.body
-      .split(/\n{2,}/)
-      .map(
-        (para) =>
-          `<p style="margin:0 0 12px;">${para
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/\n/g, "<br>")}</p>`
-      )
-      .join("");
-  };
+  // Same HTML that gets sent, so the preview matches the inbox
+  const emailBodyHtml = useMemo(() => toEmailHtml(form.body), [form.body]);
 
   const previewDetails = details.filter((d) => d.label.trim() !== "" || d.value.trim() !== "");
   const isBroadcast = form.targetMode === "all";
@@ -205,17 +253,19 @@ function SendEmail() {
   );
 
   return (
-    <main className="mx-auto max-w-7xl p-4 md:p-6">
+    <main className="mx-auto max-w-7xl p-4 pb-28 md:p-6 md:pb-28">
+      <style>{EDITOR_CSS}</style>
+
       {/* Toasts */}
       {(error || successMsg) && (
-        <div className="toast toast-top toast-center z-50 animate__animated animate__fadeInDown">
+        <div className="pointer-events-none fixed inset-x-0 top-4 z-50 flex flex-col items-center gap-2 px-4 animate__animated animate__fadeInDown min-[993px]:left-[var(--admin-sidebar-w,260px)]">
           {error && (
-            <div role="alert" className="alert alert-error shadow-lg">
+            <div role="alert" className="alert alert-error pointer-events-auto w-auto max-w-md shadow-lg">
               <span>{error}</span>
             </div>
           )}
           {successMsg && (
-            <div role="status" className="alert alert-success shadow-lg">
+            <div role="status" className="alert alert-success pointer-events-auto w-auto max-w-md shadow-lg">
               <span>{successMsg}</span>
             </div>
           )}
@@ -223,8 +273,8 @@ function SendEmail() {
       )}
 
       <header className="mb-6">
-        <h1 className="flex items-center gap-3 font-erica text-4xl tracking-wide text-gold md:text-5xl">
-          <MdEmail /> Send Email
+        <h1 className="flex items-center gap-3 font-erica text-3xl tracking-wide text-gold md:text-4xl">
+          <MdEmail /> Send email
         </h1>
         <p className="mt-1 text-sm text-base-content/60">
           Write a branded email to one reader or to everyone, and watch it take shape on the right.
@@ -360,21 +410,22 @@ function SendEmail() {
             </div>
 
             <div>
-              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                <label htmlFor="body" className="text-sm font-semibold">
+              <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3">
+                <span className="text-sm font-semibold">
                   Body <span className="text-error">*</span>
-                </label>
-                {renderTools(BODY_TOOLS, "body")}
+                </span>
+                <span className="text-xs text-base-content/50">Select text to bold it, colour it or add a link.</span>
               </div>
-              <textarea
-                id="body"
-                required
-                rows={7}
-                placeholder="Write your message here. Separate paragraphs with a blank line."
-                className="textarea textarea-bordered w-full rounded-xl leading-relaxed focus:border-gold focus:outline-none"
-                value={form.body}
-                onChange={(e) => handleChange("body", e.target.value)}
-              />
+              <div className="email-editor rounded-2xl border border-base-content/15 transition-colors">
+                <ReactQuill
+                  theme="snow"
+                  value={form.body}
+                  onChange={(value) => handleChange("body", value)}
+                  modules={QUILL_MODULES}
+                  formats={QUILL_FORMATS}
+                  placeholder="Write your message here. Press Enter for a new paragraph."
+                />
+              </div>
             </div>
 
             {/* Details rows */}
@@ -470,31 +521,45 @@ function SendEmail() {
             </label>
           </section>
 
-          {/* Send */}
-          <div className="sticky bottom-4 z-10">
-            <button
-              type="submit"
-              disabled={sending}
-              className={`btn w-full gap-2 rounded-full border-none text-base font-bold shadow-xl ${
-                isBroadcast ? "bg-red-600 text-white hover:bg-red-700" : "bg-gold text-black hover:bg-gold/90"
-              }`}
-            >
-              {sending ? (
-                <>
-                  <span className="loading loading-spinner loading-sm" /> Sending...
-                </>
-              ) : (
-                <>
-                  <MdSend className="text-lg" />
-                  {isBroadcast ? "Send broadcast to all users" : "Send email"}
-                </>
-              )}
-            </button>
+          {/* Send: fixed to the bottom of the screen, beside the sidebar on desktop */}
+          <div
+            className={`fixed inset-x-0 bottom-0 z-20 border-t bg-base-100/90 px-4 py-3 backdrop-blur md:px-6 min-[993px]:left-[var(--admin-sidebar-w,260px)] ${
+              isBroadcast ? "border-red-500/30" : "border-base-content/10"
+            }`}
+          >
+            <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
+              <div className="hidden min-w-0 sm:block">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-base-content/50">
+                  {isBroadcast ? "Broadcast" : "Sending to"}
+                </p>
+                <p className={`truncate text-sm font-semibold ${isBroadcast ? "text-red-400" : ""}`}>
+                  {isBroadcast ? "All registered users" : form.targetEmail.trim() || "No recipient yet"}
+                </p>
+              </div>
+              <button
+                type="submit"
+                disabled={sending}
+                className={`btn w-full gap-2 rounded-full border-none text-base font-bold shadow-lg sm:w-auto sm:min-w-64 ${
+                  isBroadcast ? "bg-red-600 text-white hover:bg-red-700" : "bg-gold text-black hover:bg-gold/90"
+                }`}
+              >
+                {sending ? (
+                  <>
+                    <span className="loading loading-spinner loading-sm" /> Sending...
+                  </>
+                ) : (
+                  <>
+                    <MdSend className="text-lg" />
+                    {isBroadcast ? "Send broadcast to all users" : "Send email"}
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </form>
 
         {/* ───────── Live preview ───────── */}
-        <div className="xl:sticky xl:top-4 xl:col-span-6 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto">
+        <div className="xl:sticky xl:top-4 xl:col-span-6 xl:max-h-[calc(100vh-7rem)] xl:overflow-y-auto">
           <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-base-content/60">
             <MdVisibility className="text-base text-gold" /> Live preview
           </div>
@@ -566,7 +631,10 @@ function SendEmail() {
                     fontFamily: "Helvetica, Arial, sans-serif",
                     color: "#A4A8BD",
                   }}
-                  dangerouslySetInnerHTML={{ __html: getPreviewBodyHtml() }}
+                  dangerouslySetInnerHTML={{
+                    __html:
+                      emailBodyHtml || '<p style="margin:0;color:#6C7188;">Your email body message will appear here...</p>',
+                  }}
                 />
               </div>
 
