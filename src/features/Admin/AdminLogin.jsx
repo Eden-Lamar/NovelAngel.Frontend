@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
 import * as yup from "yup";
 import { FaRegEyeSlash, FaRegEye } from "react-icons/fa";
-import { Link } from "react-router-dom";
+import { FcGoogle } from "react-icons/fc";
+import { Link, useLocation } from "react-router-dom";
 import api from "../../api/axios";
 import { useAuth } from "../../context/AuthContext";
 
@@ -17,10 +18,18 @@ const loginSchema = yup.object().shape({
     .min(8, "Password must be at least 8 characters long"),
 });
 
+// Messages for the ?error= codes the backend sends back after Google sign-in
+const GOOGLE_ERRORS = {
+  not_admin: "That Google account isn’t an admin account.",
+  google_auth_failed: "Google sign-in failed. Please try again.",
+};
+
 const inputClass = "input input-bordered w-full rounded-xl bg-base-100 focus:border-gold focus:outline-none";
 
 const AdminLogin = () => {
   const { login, authError, clearAuth } = useAuth();
+  const location = useLocation();
+  const notice = location.state?.notice;
 
   const {
     register,
@@ -67,6 +76,33 @@ const AdminLogin = () => {
     return () => clearTimeout(timer);
   }, [loginError]);
 
+  // Coming back from Google: ?token=... signs in, ?error=... shows a message.
+  // Read once on first render. This effect sits after clearAuth() so the sign-in isn't wiped.
+  const [googleReturn] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return { token: params.get("token"), error: params.get("error") };
+  });
+  const loginRef = useRef(login);
+  useEffect(() => {
+    loginRef.current = login;
+  }, [login]);
+
+  useEffect(() => {
+    if (!googleReturn.token && !googleReturn.error) return;
+    // Keep the token out of the address bar and browser history
+    window.history.replaceState({}, "", window.location.pathname);
+    if (googleReturn.token) {
+      loginRef.current({ token: googleReturn.token });
+    } else {
+      setLoginError(GOOGLE_ERRORS[googleReturn.error] || GOOGLE_ERRORS.google_auth_failed);
+    }
+  }, [googleReturn]);
+
+  const handleGoogleSignIn = () => {
+    const apiBase = api.defaults.baseURL || import.meta.env.VITE_API_BASE_URL;
+    window.location.href = `${apiBase}/user/auth/google?app=admin`;
+  };
+
   const errorMessage = loginError || authError;
 
   return (
@@ -87,10 +123,16 @@ const AdminLogin = () => {
         className="relative z-10 w-full max-w-md space-y-5 rounded-3xl border border-base-content/10 bg-base-200/90 p-6 shadow-2xl backdrop-blur sm:p-8"
       >
         <div className="text-center">
-          <img src={LOGO_URL} alt="Novel Angel" className="mx-auto h-16 w-auto object-contain" />
+          <img src={LOGO_URL} alt="Novel Angel" className="mx-auto h-24 w-auto object-contain" />
           <h1 className="mt-3 font-erica text-3xl tracking-wide text-gold">Admin login</h1>
           <p className="mt-1 text-sm text-base-content/60">Welcome back. Sign in to the dashboard.</p>
         </div>
+
+        {notice && (
+          <div role="status" className="alert alert-success rounded-2xl text-sm">
+            <span>{notice}</span>
+          </div>
+        )}
 
         <div>
           <label htmlFor="email" className="mb-1.5 block text-sm font-semibold">Email</label>
@@ -124,6 +166,11 @@ const AdminLogin = () => {
             </button>
           </div>
           {errors.password && <p className="mt-1 text-xs text-error">{errors.password.message}</p>}
+          <div className="mt-2 text-right">
+            <Link to="/forgot-password" className="text-sm text-base-content/60 hover:text-gold">
+              Forgot password?
+            </Link>
+          </div>
         </div>
 
         <button
@@ -133,6 +180,21 @@ const AdminLogin = () => {
         >
           {loading && <span className="loading loading-spinner loading-sm" />}
           {loading ? "Signing in..." : "Log in"}
+        </button>
+
+        <div className="flex items-center gap-3 text-xs text-base-content/50">
+          <div className="h-px flex-1 bg-base-content/10" />
+          <span>or</span>
+          <div className="h-px flex-1 bg-base-content/10" />
+        </div>
+
+        <button
+          type="button"
+          onClick={handleGoogleSignIn}
+          className="btn w-full gap-2 rounded-full border-base-content/20 bg-transparent text-base font-semibold hover:border-base-content/40 hover:bg-base-content/5"
+        >
+          <FcGoogle className="text-xl" />
+          Continue with Google
         </button>
 
         <p className="text-center text-sm text-base-content/60">
