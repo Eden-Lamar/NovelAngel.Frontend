@@ -17,6 +17,7 @@ const registerSchema = yup.object().shape({
     .required("Password is required")
     .min(8, "Password must be at least 8 characters long"),
   role: yup.string().required("Please enter role"),
+  adminCode: yup.string().required("Admin access code is required"),
 });
 
 const inputClass = "input input-bordered w-full rounded-xl bg-base-100 focus:border-gold focus:outline-none";
@@ -75,7 +76,7 @@ const AdminRegister = () => {
         className="relative z-10 w-full max-w-md space-y-5 rounded-3xl border border-base-content/10 bg-base-200/90 p-6 shadow-2xl backdrop-blur sm:p-8"
       >
         <div className="text-center">
-          <img src={LOGO_URL} alt="Novel Angel" className="mx-auto h-16 w-auto object-contain" />
+          <img src={LOGO_URL} alt="Novel Angel" className="mx-auto h-24 w-auto object-contain" />
           <h1 className="mt-3 font-erica text-3xl tracking-wide text-gold">Admin sign up</h1>
           <p className="mt-1 text-sm text-base-content/60">Create an account for the Novel Angel dashboard.</p>
         </div>
@@ -135,6 +136,22 @@ const AdminRegister = () => {
             </button>
           </div>
           {errors.password && <p className="mt-1 text-xs text-error">{errors.password.message}</p>}
+        </div>
+
+        <div>
+          <label htmlFor="adminCode" className="mb-1.5 block text-sm font-semibold">Admin access code</label>
+          <input
+            id="adminCode"
+            type="password"
+            autoComplete="off"
+            className={`${inputClass} ${errors.adminCode ? "input-error" : ""}`}
+            {...register("adminCode")}
+          />
+          {errors.adminCode ? (
+            <p className="mt-1 text-xs text-error">{errors.adminCode.message}</p>
+          ) : (
+            <p className="mt-1 text-xs text-base-content/50">Ask the site owner for this code.</p>
+          )}
         </div>
 
         {/* Hidden role field */}
