@@ -53,6 +53,10 @@ const formats = [
 
 const COIN_OPTIONS = [10, 20, 30, 40, 50, 60];
 
+// Chapters 1-3 are free. Every chapter after that is locked at the default price.
+const FREE_CHAPTERS = 3;
+const DEFAULT_COIN_COST = 20;
+
 // --- VALIDATION SCHEMA FOR PUBLISHING ---
 const publishSchema = yup.object().shape({
   isLocked: yup.boolean().default(true),
@@ -172,7 +176,7 @@ function AgentConsole() {
     formState: { errors },
   } = useForm({
     resolver: yupResolver(publishSchema),
-    defaultValues: { isLocked: true, coinCost: 20 },
+    defaultValues: { isLocked: true, coinCost: DEFAULT_COIN_COST },
   });
   const isLocked = watch("isLocked");
   const coinCost = watch("coinCost");
@@ -244,11 +248,6 @@ function AgentConsole() {
         const bookData = response.data.data;
         setBook(bookData);
         setNextChapterNo((bookData?.chapters?.length || 0) + 1);
-
-        // Auto-set free/locked status based on freeChapters count
-        if (bookData?.chapters && bookData.chapters.length < (bookData.freeChapters || 0)) {
-          setValue("isLocked", false);
-        }
       } catch (err) {
         console.error("Fetch Book Error:", err.message);
         setError("Failed to load book for agent.");
@@ -257,7 +256,16 @@ function AgentConsole() {
       }
     };
     fetchBookDetails();
-  }, [bookId, setValue]);
+  }, [bookId]);
+
+  // Set the lock and price for the chapter being added. This runs again after every
+  // publish, so chapter 4 onwards is locked at the default price. The admin can still
+  // change it on the review step, and it only resets when the chapter number changes.
+  useEffect(() => {
+    if (loadingBook) return;
+    setValue("isLocked", nextChapterNo > FREE_CHAPTERS);
+    setValue("coinCost", DEFAULT_COIN_COST);
+  }, [nextChapterNo, loadingBook, setValue]);
 
   // Toasts dismiss themselves
   useEffect(() => {
@@ -514,8 +522,8 @@ function AgentConsole() {
           {/* Agent name, status and actions */}
           <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-4">
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-gold to-amber-700 text-3xl text-black shadow-lg shadow-gold/30 md:h-16 md:w-16 md:text-4xl">
-                <GiSpy />
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gray-200 text-3xl text-black md:h-16 md:w-16 md:text-4xl">
+                <GiSpy className="text-7xl" />
               </span>
               <div className="min-w-0">
                 <h1 className="font-erica text-2xl leading-none tracking-wide text-gold md:text-4xl">Translation agent</h1>
@@ -720,6 +728,9 @@ function AgentConsole() {
                     </label>
                     <p className="text-xs text-base-content/50">
                       {isLocked ? "Readers spend coins to unlock this chapter." : "Free for everyone to read."}
+                    </p>
+                    <p className="text-xs text-base-content/40">
+                      Chapter {nextChapterNo}. Chapters 1–{FREE_CHAPTERS} are free; later chapters lock at {DEFAULT_COIN_COST} coins by default.
                     </p>
 
                     {isLocked && (
