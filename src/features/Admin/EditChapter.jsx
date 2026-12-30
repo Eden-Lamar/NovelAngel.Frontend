@@ -181,7 +181,7 @@ function EditChapter() {
         coinCost: data.isLocked ? data.coinCost : 0,
         scheduledReleaseDate: data.isLocked && data.scheduledReleaseDate ? `${data.scheduledReleaseDate}Z` : null,
       });
-      setSuccess("Chapter updated");
+      setSuccess("Chapter updated 🤘🏼");
     } catch (err) {
       setError(err.response?.data?.error || "Failed to update chapter.");
     } finally {
