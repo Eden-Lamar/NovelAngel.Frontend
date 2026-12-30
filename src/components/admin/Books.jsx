@@ -10,7 +10,7 @@ import "tippy.js/dist/tippy.css";
 import { useAuth } from "../../context/AuthContext";
 import { getCountryFlagCode } from "../../helperFunction";
 
-const LIMIT = 12; // Books per page
+const LIMIT = 15; // Books per page
 
 // Page numbers with ellipses, e.g. 1 … 4 5 6 … 20
 function getPageItems(current, total) {
